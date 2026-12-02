@@ -29,17 +29,20 @@ local ShiftStates = {
     NormalShift = false,
     JumpShift = false,
     AutoCenter = false,
-    RotSmooth = 0.35,
-    CamSmooth = 0.25,
     OffsetMode = "Direita (Padrão)",
-    CamOffset = Vector3.new(1.75, 0, 0)
+    CamOffset = Vector3.new(1.75, 0, 0),
+    RotSmooth = 0.4,
+    CamSmooth = 0.3
 }
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "BlackShiftUI"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-pcall(function() ScreenGui.Parent = gethui and gethui() or CoreGui end)
+
+pcall(function()
+    ScreenGui.Parent = gethui and gethui() or CoreGui
+end)
 
 local function PlaySound(customId, volume)
     if not SoundEnabled then return end
@@ -110,7 +113,9 @@ local TopBar = Instance.new("Frame", MainFrame)
 TopBar.Size = UDim2.new(1, 0, 0, 42)
 TopBar.BackgroundColor3 = CurrentTheme.Top
 TopBar.BorderSizePixel = 0
-Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
+
+local TopCorner = Instance.new("UICorner", TopBar)
+TopCorner.CornerRadius = UDim.new(0, 10)
 
 local TopFix = Instance.new("Frame", TopBar)
 TopFix.Size = UDim2.new(1, 0, 0, 10)
@@ -119,12 +124,12 @@ TopFix.BackgroundColor3 = CurrentTheme.Top
 TopFix.BorderSizePixel = 0
 
 local TitleLabel = Instance.new("TextLabel", TopBar)
-TitleLabel.Size = UDim2.new(0, 240, 1, 0)
+TitleLabel.Size = UDim2.new(0, 220, 1, 0)
 TitleLabel.Position = UDim2.new(0, 15, 0, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "BLACK SHIFT // MASTER"
+TitleLabel.Text = "BLACK SHIFT"
 TitleLabel.Font = Enum.Font.GothamBlack
-TitleLabel.TextSize = 17
+TitleLabel.TextSize = 18
 TitleLabel.TextColor3 = CurrentTheme.Primary
 TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
 table.insert(ThemeElements.Accents, TitleLabel)
@@ -151,6 +156,7 @@ GhostStroke.Thickness = 2.5
 table.insert(ThemeElements.Strokes, GhostStroke)
 
 local dragging, dragInput, mousePos, framePos
+
 TopBar.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         dragging = true
@@ -160,6 +166,7 @@ TopBar.InputBegan:Connect(function(input)
         GhostFrame.Position = MainFrame.Position
         GhostFrame.Visible = true
         PlaySound(6895079853, 0.3)
+
         input.Changed:Connect(function()
             if input.UserInputState == Enum.UserInputState.End then
                 dragging = false
@@ -220,13 +227,20 @@ PagesContainer.Position = UDim2.new(0, 130, 0, 47)
 PagesContainer.BackgroundTransparency = 1
 
 local Tabs = {}
+local CreatedTabNames = {}
+
 local function CreateTab(name, order)
+    local key = string.upper(name)
+    if CreatedTabNames[key] then
+        return CreatedTabNames[key].Page, CreatedTabNames[key].Btn
+    end
+
     local TabBtn = Instance.new("TextButton", SideBar)
     TabBtn.Size = UDim2.new(1, -14, 0, 34)
     TabBtn.BackgroundColor3 = CurrentTheme.Element
     TabBtn.Text = name
     TabBtn.Font = Enum.Font.GothamBold
-    TabBtn.TextSize = 11
+    TabBtn.TextSize = 12
     TabBtn.TextColor3 = Color3.fromRGB(180, 180, 190)
     TabBtn.LayoutOrder = order
     Instance.new("UICorner", TabBtn).CornerRadius = UDim.new(0, 6)
@@ -249,7 +263,9 @@ local function CreateTab(name, order)
     PagePad.PaddingRight = UDim.new(0, 6)
     PagePad.PaddingBottom = UDim.new(0, 6)
 
-    table.insert(Tabs, {Btn = TabBtn, Page = Page})
+    local entry = {Btn = TabBtn, Page = Page}
+    table.insert(Tabs, entry)
+    CreatedTabNames[key] = entry
 
     TabBtn.MouseButton1Click:Connect(function()
         PlaySound(nil, 0.4)
@@ -559,17 +575,27 @@ local ShiftPage, ShiftTabBtn = CreateTab("SHIFT", 1)
 
 local NormalShiftToggle = CreateToggle(ShiftPage, "Shift Lock Permanente", "Trava a câmera no ombro do personagem", false, function(val)
     ShiftStates.NormalShift = val
+    Notify("Shift Lock", val and "Ativado!" or "Desativado.")
 end)
 
 CreateToggle(ShiftPage, "Shift Lock ao Pular", "Ativa automaticamente no ar e desativa no chão", false, function(val)
     ShiftStates.JumpShift = val
 end)
 
-CreateToggle(ShiftPage, "Auto-Alinhar Personagem", "Gira o corpo junto com a direção da câmera", false, function(val)
-    ShiftStates.AutoCenter = val
+CreateDropdown(ShiftPage, "Posição da Câmera", {"Direita (Padrão)", "Esquerda (Invertido)", "Centro (Foco)", "Distante (PvP)"}, "Direita (Padrão)", function(choice)
+    ShiftStates.OffsetMode = choice
+    if choice == "Direita (Padrão)" then
+        ShiftStates.CamOffset = Vector3.new(1.75, 0, 0)
+    elseif choice == "Esquerda (Invertido)" then
+        ShiftStates.CamOffset = Vector3.new(-1.75, 0, 0)
+    elseif choice == "Centro (Foco)" then
+        ShiftStates.CamOffset = Vector3.new(0, 0.5, 0)
+    elseif choice == "Distante (PvP)" then
+        ShiftStates.CamOffset = Vector3.new(2.2, 0.4, 1.5)
+    end
 end)
 
-CreateSlider(ShiftPage, "Suavização do Giro (Corpo)", 1, 10, 4, "x", function(val)
+CreateSlider(ShiftPage, "Suavização do Giro (1=Suave / 10=Seco)", 1, 10, 4, "x", function(val)
     ShiftStates.RotSmooth = val / 10
 end)
 
@@ -577,18 +603,9 @@ CreateSlider(ShiftPage, "Suavização da Câmera (Ombro)", 1, 10, 3, "x", functi
     ShiftStates.CamSmooth = val / 10
 end)
 
-CreateDropdown(ShiftPage, "Posição da Câmera", {"Direita (Padrão)", "Esquerda (Invertido)", "Centro (Foco)", "Distante (PvP)"}, "Direita (Padrão)", function(choice)
-    ShiftStates.OffsetMode = choice
-    if choice == "Direita (Padrão)" then ShiftStates.CamOffset = Vector3.new(1.75, 0, 0)
-    elseif choice == "Esquerda (Invertido)" then ShiftStates.CamOffset = Vector3.new(-1.75, 0, 0)
-    elseif choice == "Centro (Foco)" then ShiftStates.CamOffset = Vector3.new(0, 0.5, 0)
-    elseif choice == "Distante (PvP)" then ShiftStates.CamOffset = Vector3.new(2.2, 0.4, 1.5) end
-end)
-
 CreateButton(ShiftPage, "Resetar Câmera Padrão", function()
     NormalShiftToggle.Set(false)
     ShiftStates.JumpShift = false
-    ShiftStates.AutoCenter = false
     if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
         LocalPlayer.Character.Humanoid.CameraOffset = Vector3.new(0, 0, 0)
         LocalPlayer.Character.Humanoid.AutoRotate = true
@@ -653,7 +670,6 @@ end)
 
 CreateToggle(CombatPage, "Hitbox Expander (Aumentar)", "Aumenta a área de acerto dos inimigos", false, function(val)
     CombatSettings.HitboxActive = val
-    Notify("Hitbox", val and "Hitbox expandida!" or "Hitbox restaurada.")
     if not val then
         for _, plr in ipairs(Players:GetPlayers()) do
             if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
@@ -795,7 +811,6 @@ local PlayerStates = {
 
 CreateToggle(PlayerPage, "Highlight ESP (Contorno)", "Destaca todos os jogadores através das paredes", false, function(val)
     PlayerStates.EspHighlight = val
-    Notify("Highlight ESP", val and "Ativado com sucesso!" or "Desativado.")
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer and plr.Character then
             local old = plr.Character:FindFirstChild("BlackShiftESP")
@@ -805,14 +820,15 @@ CreateToggle(PlayerPage, "Highlight ESP (Contorno)", "Destaca todos os jogadores
                 hl.FillColor = CurrentTheme.Primary
                 hl.OutlineColor = Color3.fromRGB(255, 255, 255)
                 hl.FillTransparency = 0.5
-            elseif not val and old then old:Destroy() end
+            elseif not val and old then
+                old:Destroy()
+            end
         end
     end
 end)
 
 CreateToggle(PlayerPage, "Atravessar Paredes (NoClip)", "Desativa colisões do personagem para passar objetos", false, function(val)
     PlayerStates.NoClip = val
-    Notify("NoClip", val and "Colisões desativadas!" or "Colisões restauradas.")
 end)
 
 CreateToggle(PlayerPage, "Modo Giro (SpinBot)", "Faz o personagem girar continuamente", false, function(val)
@@ -826,7 +842,6 @@ end)
 CreateButton(PlayerPage, "Resetar Personagem (Respawn)", function()
     if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
         LocalPlayer.Character:FindFirstChildOfClass("Humanoid").Health = 0
-        Notify("Personagem", "Reiniciando personagem...")
     end
 end)
 local VisualPage, VisualTabBtn = CreateTab("VISUAIS", 6)
@@ -862,7 +877,9 @@ CreateToggle(VisualPage, "Rastro Neon no Personagem", "Cria um rastro luminoso a
             trail.Attachment1 = a1
             trail.Lifetime = 0.45
             trail.Color = ColorSequence.new(CurrentTheme.Primary)
-        elseif not val and existing then existing:Destroy() end
+        elseif not val and existing then
+            existing:Destroy()
+        end
     end
 end)
 
@@ -879,7 +896,7 @@ CreateButton(TpPage, "Salvar Posição Atual (Waypoint)", function()
     local char = LocalPlayer.Character
     if char and char:FindFirstChild("HumanoidRootPart") then
         SavedCFrame = char.HumanoidRootPart.CFrame
-        Notify("Waypoint Salvo", "Coordenada atual gravada na memória!")
+        Notify("Waypoint Salvo", "Coordenada gravada na memória!")
     end
 end)
 
@@ -907,8 +924,6 @@ CreateButton(TpPage, "Teleportar para Jogador Aleatório", function()
             myChar.HumanoidRootPart.CFrame = target.Character.HumanoidRootPart.CFrame * CFrame.new(0, 3, 2)
             Notify("Teleporte", "Foi até: " .. target.DisplayName)
         end
-    else
-        Notify("Teleporte", "Nenhum outro jogador disponível.")
     end
 end)
 
@@ -916,7 +931,6 @@ CreateButton(TpPage, "Subir 50 Studs (Teleporte Alto)", function()
     local char = LocalPlayer.Character
     if char and char:FindFirstChild("HumanoidRootPart") then
         char.HumanoidRootPart.CFrame = char.HumanoidRootPart.CFrame + Vector3.new(0, 50, 0)
-        Notify("Teleporte", "Elevado 50 studs para cima!")
     end
 end)
 local ExtraPage, ExtraTabBtn = CreateTab("EXTRAS", 8)
@@ -951,9 +965,7 @@ end)
 CreateButton(ExtraPage, "Copiar ID do Jogo (PlaceId)", function()
     if setclipboard then
         setclipboard(tostring(game.PlaceId))
-        Notify("Copiado!", "PlaceId copiado para a área de transferência.")
-    else
-        Notify("PlaceId", "ID do jogo: " .. tostring(game.PlaceId))
+        Notify("Copiado!", "PlaceId copiado!")
     end
 end)
 
@@ -991,167 +1003,190 @@ end)
 
 CreateButton(ConfigPage, "Fechar / Destruir Painel", function()
     PlaySound(nil, 0.5)
+    pcall(function() RunService:UnbindFromRenderStep("BlackShiftMasterLock") end)
     TweenService:Create(MainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.In), {Size = UDim2.new(0, 0, 0, 0)}):Play()
     task.wait(0.26)
     ScreenGui:Destroy()
 end)
-do
-    local ServerPage, ServerTabBtn = CreateTab("SERVIDOR", 10)
+local FloatBtn = Instance.new("TextButton", ScreenGui)
+FloatBtn.Name = "FloatToggle"
+FloatBtn.Size = UDim2.new(0, 44, 0, 44)
+FloatBtn.Position = UDim2.new(0, 18, 0.5, -22)
+FloatBtn.BackgroundColor3 = CurrentTheme.Top
+FloatBtn.Text = "BS"
+FloatBtn.Font = Enum.Font.GothamBlack
+FloatBtn.TextSize = 15
+FloatBtn.TextColor3 = CurrentTheme.Primary
+FloatBtn.Draggable = true
+Instance.new("UICorner", FloatBtn).CornerRadius = UDim.new(0, 12)
+table.insert(ThemeElements.Accents, FloatBtn)
 
-    CreateButton(ServerPage, "Reconectar ao Mesmo Servidor (Rejoin)", function()
-        Notify("Servidor", "Reconectando à sessão atual...")
-        task.wait(0.5)
-        TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
-    end)
+local FloatStroke = Instance.new("UIStroke", FloatBtn)
+FloatStroke.Color = CurrentTheme.Primary
+FloatStroke.Thickness = 2
+table.insert(ThemeElements.Strokes, FloatStroke)
 
-    CreateButton(ServerPage, "Trocar de Servidor Aleatório (Server Hop)", function()
-        Notify("Server Hop", "Buscando novo servidor...")
-        local ok, result = pcall(function()
-            local url = "https://roblox.com" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
-            return HttpService:JSONDecode(game:HttpGet(url))
-        end)
-        if ok and result and result.data then
-            for _, srv in ipairs(result.data) do
-                if srv.id ~= game.JobId and srv.playing < srv.maxPlayers then
-                    TeleportService:TeleportToPlaceInstance(game.PlaceId, srv.id, LocalPlayer)
-                    return
+FloatBtn.MouseButton1Click:Connect(function()
+    panelVisible = not panelVisible
+    PlaySound(nil, 0.5)
+    MainFrame.Visible = panelVisible
+end)
+
+local function GetClosestTarget()
+    local closest = nil
+    local shortestDist = CombatSettings.FovRadius
+    local center = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            if CombatSettings.TeamCheck and plr.Team == LocalPlayer.Team and plr.Team ~= nil then
+                continue
+            end
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            local targetPart = plr.Character:FindFirstChild(CombatSettings.AimPart)
+            if hum and hum.Health > 0 and targetPart then
+                local screenPos, onScreen = Camera:WorldToViewportPoint(targetPart.Position)
+                if onScreen then
+                    local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+                    if dist < shortestDist then
+                        shortestDist = dist
+                        closest = targetPart
+                    end
                 end
             end
         end
-        TeleportService:Teleport(game.PlaceId, LocalPlayer)
-    end)
+    end
+    return closest
+end
 
-    CreateButton(ServerPage, "Entrar em Servidor Vazio (Menos Players)", function()
-        Notify("Servidor Vazio", "Procurando sala com menos jogadores...")
-        local ok, result = pcall(function()
-            local url = "https://roblox.com" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
-            return HttpService:JSONDecode(game:HttpGet(url))
-        end)
-        if ok and result and result.data then
-            local bestServer = nil
-            local lowestCount = 9999
-            for _, srv in ipairs(result.data) do
-                if srv.id ~= game.JobId and srv.playing < lowestCount and srv.playing > 0 then
-                    lowestCount = srv.playing
-                    bestServer = srv.id
+pcall(function() RunService:UnbindFromRenderStep("BlackShiftMasterLock") end)
+
+RunService:BindToRenderStep("BlackShiftMasterLock", Enum.RenderPriority.Camera.Value + 1, function()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hum or not hrp then return end
+
+    local state = hum:GetState()
+    local isAirborne = (state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall)
+    local activeShift = ShiftStates.NormalShift or (ShiftStates.JumpShift and isAirborne)
+
+    local rotSmooth = ShiftStates.RotSmooth or 0.4
+    local camSmooth = ShiftStates.CamSmooth or 0.3
+
+    if activeShift then
+        if not UserInputService.TouchEnabled then
+            UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+        end
+
+        hum.AutoRotate = false
+        hum.CameraOffset = hum.CameraOffset:Lerp(ShiftStates.CamOffset, camSmooth)
+
+        if not PlayerStates.SpinBot then
+            local lookVec = Camera.CFrame.LookVector
+            local flatLook = Vector3.new(lookVec.X, 0, lookVec.Z)
+            if flatLook.Magnitude > 0.01 then
+                local targetCFrame = CFrame.lookAt(hrp.Position, hrp.Position + flatLook)
+                if rotSmooth >= 0.95 then
+                    hrp.CFrame = targetCFrame
+                else
+                    hrp.CFrame = hrp.CFrame:Lerp(targetCFrame, rotSmooth)
                 end
             end
-            if bestServer then
-                Notify("Encontrado!", "Entrando em sala com " .. lowestCount .. " players.")
-                task.wait(0.5)
-                TeleportService:TeleportToPlaceInstance(game.PlaceId, bestServer, LocalPlayer)
-                return
-            end
         end
-        Notify("Aviso", "Nenhuma sala vazia encontrada agora.")
-    end)
-
-    CreateButton(ServerPage, "Copiar ID da Sala Atual (JobId)", function()
-        if setclipboard then
-            setclipboard(tostring(game.JobId))
-            Notify("Copiado!", "JobId da sala copiado!")
+    else
+        if hum.CameraOffset.Magnitude > 0.02 then
+            hum.CameraOffset = hum.CameraOffset:Lerp(Vector3.new(0, 0, 0), 0.25)
         else
-            Notify("JobId", tostring(game.JobId))
+            hum.CameraOffset = Vector3.new(0, 0, 0)
         end
-    end)
-
-    CreateButton(ServerPage, "Ver Quantidade de Players e Ping", function()
-        local count = #Players:GetPlayers()
-        local ping = math.floor(LocalPlayer:GetNetworkPing() * 1000)
-        Notify("Status da Rede", count .. " jogadores | Ping: " .. ping .. "ms")
-    end)
-end
-local ProtectStates = {AntiFling = false, AntiVoid = false, AntiSit = false, SafeFloor = nil}
-local FunStates = {Flying = false, FlySpeed = 50, OrbitTarget = false, OrbitRadius = 8, OrbitSpeed = 4}
-
-do
-    local ProtectPage, ProtectTabBtn = CreateTab("PROTEÇÃO", 11)
-
-    CreateToggle(ProtectPage, "Anti-Fling (Imune a Arremesso)", "Anula colisões de jogadores girando rápido", false, function(val)
-        ProtectStates.AntiFling = val
-        Notify("Anti-Fling", val and "Proteção contra arremesso ativa!" or "Desativado.")
-    end)
-
-    CreateToggle(ProtectPage, "Anti-Void (Não Morrer Caindo)", "Cria uma plataforma invisível se cair no vazio", false, function(val)
-        ProtectStates.AntiVoid = val
-        Notify("Anti-Void", val and "Plataforma de segurança ativada!" or "Desativado.")
-    end)
-
-    CreateToggle(ProtectPage, "Anti-Sit (Não Sentar em Cadeiras)", "Impede que cadeiras/veículos travem você", false, function(val)
-        ProtectStates.AntiSit = val
-    end)
-
-    CreateButton(ProtectPage, "Criar Plataforma Segura Abaixo dos Pés", function()
-        local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-        if hrp then
-            if ProtectStates.SafeFloor then ProtectStates.SafeFloor:Destroy() end
-            local p = Instance.new("Part", workspace)
-            p.Size = Vector3.new(25, 1, 25)
-            p.Position = hrp.Position - Vector3.new(0, 3.5, 0)
-            p.Anchored = true
-            p.Material = Enum.Material.Neon
-            p.Color = CurrentTheme.Primary
-            p.Transparency = 0.4
-            ProtectStates.SafeFloor = p
-            Notify("Plataforma", "Chão seguro criado abaixo de você!")
+        if not PlayerStates.SpinBot then
+            hum.AutoRotate = true
         end
-    end)
-
-    CreateButton(ProtectPage, "Remover Plataforma Segura", function()
-        if ProtectStates.SafeFloor then
-            ProtectStates.SafeFloor:Destroy()
-            ProtectStates.SafeFloor = nil
-            Notify("Plataforma", "Chão removido.")
+        if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+            UserInputService.MouseBehavior = Enum.MouseBehavior.Default
         end
-    end)
+    end
+end)
 
-    local FunPage, FunTabBtn = CreateTab("FUN / FLY", 12)
-
-    CreateToggle(FunPage, "Modo Voar Livre (Fly Mobile/PC)", "Voa na direção em que você olha com a câmera", false, function(val)
-        FunStates.Flying = val
-        Notify("Fly Mode", val and "Modo voo ativado!" or "Modo voo desligado.")
-        local char = LocalPlayer.Character
-        local hrp = char and char:FindFirstChild("HumanoidRootPart")
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if not val and hrp and hum then
-            hum.PlatformStand = false
-            if hrp:FindFirstChild("BSFlyVel") then hrp.BSFlyVel:Destroy() end
-            if hrp:FindFirstChild("BSFlyGyro") then hrp.BSFlyGyro:Destroy() end
+RunService.RenderStepped:Connect(function()
+    if CombatSettings.Aimbot then
+        local target = GetClosestTarget()
+        if target then
+            local targetCFrame = CFrame.new(Camera.CFrame.Position, target.Position)
+            Camera.CFrame = Camera.CFrame:Lerp(targetCFrame, CombatSettings.Smoothness)
         end
-    end)
+    end
 
-    CreateSlider(FunPage, "Velocidade do Voo (Fly Speed)", 20, 200, 50, "x", function(val)
-        FunStates.FlySpeed = val
-    end)
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local isAlly = (CombatSettings.TeamCheck and plr.Team == LocalPlayer.Team and plr.Team ~= nil)
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+            local head = plr.Character:FindFirstChild("Head")
 
-    CreateToggle(FunPage, "Orbitar Jogador Próximo", "Fica girando em volta do player mais perto", false, function(val)
-        FunStates.OrbitTarget = val
-        Notify("Órbita", val and "Orbitando jogador mais próximo!" or "Parado.")
-    end)
-
-    CreateSlider(FunPage, "Distância da Órbita", 3, 25, 8, "m", function(val)
-        FunStates.OrbitRadius = val
-    end)
-
-    CreateButton(FunPage, "Deixar Cabeça Invisível (Visual)", function()
-        local char = LocalPlayer.Character
-        local head = char and char:FindFirstChild("Head")
-        if head then
-            head.Transparency = 1
-            for _, d in ipairs(head:GetChildren()) do
-                if d:IsA("Decal") then d.Transparency = 1 end
+            if CombatSettings.HitboxActive and hrp and hum and hum.Health > 0 and not isAlly then
+                hrp.Size = Vector3.new(CombatSettings.HitboxSize, CombatSettings.HitboxSize, CombatSettings.HitboxSize)
+                hrp.Transparency = 0.7
+                hrp.Color = CurrentTheme.Primary
+                hrp.Material = Enum.Material.Neon
+                hrp.CanCollide = false
             end
-            Notify("Visual", "Cabeça ocultada localmente!")
-        end
-    end)
-end
--- ==========================================
--- PARTE 14: ABAS SERVIDOR & PROTEÇÃO
--- ==========================================
-do
-    local TeleportService = game:GetService("TeleportService")
-    local HttpService = game:GetService("HttpService")
 
+            if CombatSettings.NameEsp and head and hum and hum.Health > 0 and not isAlly then
+                local tag = head:FindFirstChild("BlackShiftTag")
+                if not tag then
+                    tag = Instance.new("BillboardGui", head)
+                    tag.Name = "BlackShiftTag"
+                    tag.Size = UDim2.new(0, 140, 0, 36)
+                    tag.StudsOffset = Vector3.new(0, 2.5, 0)
+                    tag.AlwaysOnTop = true
+
+                    local lbl = Instance.new("TextLabel", tag)
+                    lbl.Name = "Info"
+                    lbl.Size = UDim2.new(1, 0, 1, 0)
+                    lbl.BackgroundTransparency = 1
+                    lbl.Font = Enum.Font.GothamBold
+                    lbl.TextSize = 12
+                    lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+                    lbl.TextStrokeTransparency = 0.3
+                end
+                local infoLbl = tag:FindFirstChild("Info")
+                if infoLbl then
+                    infoLbl.Text = string.format("%s\n[%d HP]", plr.DisplayName, math.floor(hum.Health))
+                end
+            elseif head and head:FindFirstChild("BlackShiftTag") and (not CombatSettings.NameEsp or isAlly or (hum and hum.Health <= 0)) then
+                head.BlackShiftTag:Destroy()
+            end
+        end
+    end
+end)
+
+RunService.Stepped:Connect(function()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+
+    if hum and MoveSettings.CustomSpeed ~= 16 then
+        hum.WalkSpeed = MoveSettings.CustomSpeed
+    end
+    if hum and CamSettings.DynamicFOV then
+        local speedRatio = math.clamp(hum.MoveDirection.Magnitude * 12, 0, 15)
+        Camera.FieldOfView = Camera.FieldOfView + ((CamSettings.TargetFOV + speedRatio) - Camera.FieldOfView) * 0.15
+    end
+    if PlayerStates.NoClip then
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") and part.CanCollide then
+                part.CanCollide = false
+            end
+        end
+    end
+    if PlayerStates.SpinBot and char:FindFirstChild("HumanoidRootPart") then
+        char.HumanoidRootPart.CFrame = char.HumanoidRootPart.CFrame * CFrame.Angles(0, math.rad(PlayerStates.SpinSpeed), 0)
+    end
+end)
+do
     local ServerPage = CreateTab("SERVIDOR", 10)
 
     CreateButton(ServerPage, "Reconectar ao Mesmo Servidor (Rejoin)", function()
@@ -1201,8 +1236,8 @@ do
         if setclipboard then setclipboard(tostring(game.JobId)) end
         Notify("JobId", "ID da sala copiado!")
     end)
-
-    -- ABA 11: PROTEÇÃO
+end
+do
     local ProtectPage = CreateTab("PROTEÇÃO", 11)
     local AntiFling, AntiVoid, AntiSit = false, false, false
     local SafeFloor = nil
@@ -1250,9 +1285,6 @@ do
         end
     end)
 end
--- ==========================================
--- PARTE 15: ABAS FUN / FLY & ATMOSFERA
--- ==========================================
 do
     local FunPage = CreateTab("FUN / FLY", 12)
     local Flying, OrbitTarget = false, false
@@ -1324,7 +1356,6 @@ do
         end
     end)
 
-    -- ABA 13: ATMOSFERA
     local AtmosPage = CreateTab("ATMOSFERA", 13)
     local CC = Lighting:FindFirstChild("BSColorEffect") or Instance.new("ColorCorrectionEffect", Lighting)
     CC.Name = "BSColorEffect"
@@ -1344,9 +1375,6 @@ do
         elseif m == "Preto e Branco" then CC.TintColor = Color3.fromRGB(255, 255, 255); CC.Saturation = -1 end
     end)
 end
--- ==========================================
--- PARTE 16: ABA SHADERS ULTRA (RTX, BLOOM E CÉU)
--- ==========================================
 do
     local ShaderPage = CreateTab("SHADERS", 14)
 
@@ -1391,8 +1419,8 @@ do
     end)
 
     CreateDropdown(ShaderPage, "Preset de Clima & Céu", {"Padrão", "Pôr do Sol Dourado (RTX)", "Noite Cyberpunk Neon", "Manhã Cristalina", "Céu Nublado Dramático"}, "Padrão", function(preset)
-        Bloom.Enabled = true
-        SunRays.Enabled = true
+        Bloom.Enabled = (preset ~= "Padrão")
+        SunRays.Enabled = (preset ~= "Padrão")
         if preset == "Pôr do Sol Dourado (RTX)" then
             Lighting.ClockTime = 17.6
             Lighting.Brightness = 2.6
@@ -1424,8 +1452,6 @@ do
             Atmo.Haze = 2.5
             Atmo.Color = Color3.fromRGB(150, 155, 165)
         else
-            Bloom.Enabled = false
-            SunRays.Enabled = false
             Lighting.ClockTime = 14
             Lighting.Brightness = 1
             Atmo.Density = 0.2
@@ -1454,9 +1480,6 @@ do
         end
     end)
 end
--- ==========================================
--- PARTE 17: ABA ALVOS (SELETOR DE PLAYERS AO VIVO)
--- ==========================================
 do
     local TargetPage = CreateTab("ALVOS", 15)
     local SelectedPlayer, FollowTarget = nil, false
@@ -1506,7 +1529,7 @@ do
                 local b = Instance.new("TextButton", ListHolder)
                 b.Size = UDim2.new(1, 0, 0, 32)
                 b.BackgroundColor3 = CurrentTheme.Element
-                b.Text = "  👤  " .. plr.DisplayName .. " (@" .. plr.Name .. ")"
+                b.Text = "  " .. plr.DisplayName .. " (@" .. plr.Name .. ")"
                 b.Font = Enum.Font.GothamBold
                 b.TextSize = 11
                 b.TextColor3 = Color3.fromRGB(230, 235, 245)
@@ -1535,9 +1558,6 @@ do
         end
     end)
 end
--- ==========================================
--- PARTE 18: ABAS RADAR 2D & ANIMAÇÕES
--- ==========================================
 do
     local HudPage = CreateTab("RADAR / HUD", 16)
     local RadarEnabled, StatsHudEnabled = false, false
@@ -1624,7 +1644,6 @@ do
         end
     end)
 
-    -- ABA 17: ANIMAÇÕES
     local AnimPage = CreateTab("ANIMAÇÕES", 17)
     local function SetAnim(idle, walk, run, jump)
         local anim = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Animate")
@@ -1644,9 +1663,6 @@ do
     CreateButton(AnimPage, "Estilo Levitação (Flutuando)", function() SetAnim("616006778", "616013216", "616010382", "616008936") end)
     CreateButton(AnimPage, "Dançar (/e dance)", function() Players:Chat("/e dance") end)
 end
--- ==========================================
--- PARTE 19: ABAS WAYPOINTS 3D & AUTO-BOT
--- ==========================================
 do
     local WpPage = CreateTab("WAYPOINTS", 18)
     local Slots, Beacons = {nil, nil, nil, nil, nil}, {}
@@ -1676,7 +1692,6 @@ do
         end)
     end
 
-    -- ABA 19: AUTO-BOT
     local BotPage = CreateTab("AUTO-BOT", 19)
     local Path, Recording, Playing, AutoClick = {}, false, false, false
     local ClickDelay = 0.1
@@ -1737,11 +1752,7 @@ do
 
     CreateSlider(BotPage, "Velocidade do Auto-Click (Cliques/s)", 1, 20, 10, " cps", function(v) ClickDelay = 1 / v end)
 end
--- ==========================================
--- PARTE 20: ABA PERFIL (AUTO-SAVE) & ATALHO SL
--- ==========================================
 do
-    local HttpService = game:GetService("HttpService")
     local SavePage = CreateTab("PERFIL", 20)
     local ProfileFile = "BlackShift_V20_Profile.json"
     local AutoSave = true
@@ -1751,9 +1762,8 @@ do
         local data = {
             NormalShift = ShiftStates.NormalShift,
             JumpShift = ShiftStates.JumpShift,
-            AutoCenter = ShiftStates.AutoCenter,
-            RotSmooth = ShiftStates.RotSmooth or 0.35,
-            CamSmooth = ShiftStates.CamSmooth or 0.25,
+            RotSmooth = ShiftStates.RotSmooth,
+            CamSmooth = ShiftStates.CamSmooth,
             CustomSpeed = MoveSettings.CustomSpeed,
             CustomJump = MoveSettings.CustomJump,
             InfiniteJump = MoveSettings.InfiniteJump,
@@ -1775,7 +1785,6 @@ do
 
         if d.NormalShift ~= nil then NormalShiftToggle.Set(d.NormalShift) end
         if d.JumpShift ~= nil then ShiftStates.JumpShift = d.JumpShift end
-        if d.AutoCenter ~= nil then ShiftStates.AutoCenter = d.AutoCenter end
         if d.RotSmooth then ShiftStates.RotSmooth = d.RotSmooth end
         if d.CamSmooth then ShiftStates.CamSmooth = d.CamSmooth end
         if d.CustomSpeed then MoveSettings.CustomSpeed = d.CustomSpeed end
@@ -1798,7 +1807,7 @@ do
         if delfile and isfile and isfile(ProfileFile) then delfile(ProfileFile); Notify("Resetado", "Save apagado!") end
     end)
 
-    -- Botão Rápido Redondo "SL" no canto direito para ligar/desligar Shift Lock com o polegar
+    -- Botão Rápido Redondo "SL" para ligar/desligar Shift Lock com o polegar
     local QuickSL = Instance.new("TextButton", ScreenGui)
     QuickSL.Size = UDim2.new(0, 48, 0, 48)
     QuickSL.Position = UDim2.new(1, -66, 0.65, 0)
@@ -1828,6 +1837,20 @@ do
         end
     end)
 
+    -- Abre na aba SHIFT com animação
+    ShiftPage.Visible = true
+    ShiftTabBtn.BackgroundColor3 = CurrentTheme.Primary
+    ShiftTabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+
+    MainFrame.Size = UDim2.new(0, 0, 0, 0)
+    MainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+    PlaySound(nil, 0.6)
+
+    TweenService:Create(MainFrame, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = normalSize,
+        Position = UDim2.new(0.5, -240, 0.5, -155)
+    }):Play()
+
     task.delay(0.3, LoadProfile)
-    Notify("BLACK SHIFT V20", "Todas as 20 partes e 20 abas carregadas!")
+    Notify("BLACK SHIFT V20", "20 Abas prontas e Shift Lock corrigido!")
 end
