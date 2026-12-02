@@ -1,303 +1,3 @@
--- ==========================================
--- PARTE 21: BARRA DE PESQUISA GLOBAL (INTERFACE & INDEXADOR)
--- ==========================================
-local SearchSystem = {}
-
-do
-    -- Botão de Lupa na Barra Superior
-    local SearchToggleBtn = Instance.new("TextButton", TopBar)
-    SearchToggleBtn.Size = UDim2.new(0, 30, 0, 30)
-    SearchToggleBtn.Position = UDim2.new(1, -74, 0.5, -15)
-    SearchToggleBtn.BackgroundColor3 = CurrentTheme.Element
-    SearchToggleBtn.Text = "🔍"
-    SearchToggleBtn.Font = Enum.Font.GothamBold
-    SearchToggleBtn.TextSize = 14
-    SearchToggleBtn.TextColor3 = CurrentTheme.Primary
-    Instance.new("UICorner", SearchToggleBtn).CornerRadius = UDim.new(0, 6)
-    table.insert(ThemeElements.ElementBoxes, SearchToggleBtn)
-    table.insert(ThemeElements.Accents, SearchToggleBtn)
-
-    -- Painel Flutuante da Pesquisa
-    local SearchOverlay = Instance.new("Frame", MainFrame)
-    SearchOverlay.Name = "GlobalSearchOverlay"
-    SearchOverlay.Size = UDim2.new(1, -16, 1, -52)
-    SearchOverlay.Position = UDim2.new(0, 8, 0, 47)
-    SearchOverlay.BackgroundColor3 = CurrentTheme.Bg
-    SearchOverlay.Visible = false
-    SearchOverlay.ZIndex = 25
-    Instance.new("UICorner", SearchOverlay).CornerRadius = UDim.new(0, 8)
-    table.insert(ThemeElements.Backgrounds, SearchOverlay)
-
-    local SearchStroke = Instance.new("UIStroke", SearchOverlay)
-    SearchStroke.Color = CurrentTheme.Primary
-    SearchStroke.Thickness = 1.5
-    table.insert(ThemeElements.Strokes, SearchStroke)
-
-    -- Caixa de Texto
-    local SearchInput = Instance.new("TextBox", SearchOverlay)
-    SearchInput.Size = UDim2.new(1, -110, 0, 34)
-    SearchInput.Position = UDim2.new(0, 8, 0, 8)
-    SearchInput.BackgroundColor3 = CurrentTheme.Element
-    SearchInput.PlaceholderText = "Digite letra ou nome (ex: A, Aimbot, Voar)..."
-    SearchInput.Text = ""
-    SearchInput.Font = Enum.Font.GothamBold
-    SearchInput.TextSize = 12
-    SearchInput.TextColor3 = Color3.fromRGB(245, 248, 255)
-    SearchInput.PlaceholderColor3 = Color3.fromRGB(140, 145, 165)
-    SearchInput.ClearTextOnFocus = false
-    SearchInput.ZIndex = 26
-    Instance.new("UICorner", SearchInput).CornerRadius = UDim.new(0, 7)
-    table.insert(ThemeElements.ElementBoxes, SearchInput)
-
-    -- Contador de Resultados
-    local CountLabel = Instance.new("TextLabel", SearchOverlay)
-    CountLabel.Size = UDim2.new(0, 52, 0, 34)
-    CountLabel.Position = UDim2.new(1, -98, 0, 8)
-    CountLabel.BackgroundColor3 = CurrentTheme.Top
-    CountLabel.Text = "0"
-    CountLabel.Font = Enum.Font.GothamBlack
-    CountLabel.TextSize = 11
-    CountLabel.TextColor3 = CurrentTheme.Primary
-    CountLabel.ZIndex = 26
-    Instance.new("UICorner", CountLabel).CornerRadius = UDim.new(0, 7)
-    table.insert(ThemeElements.Accents, CountLabel)
-
-    -- Botão Fechar Busca
-    local CloseSearchBtn = Instance.new("TextButton", SearchOverlay)
-    CloseSearchBtn.Size = UDim2.new(0, 34, 0, 34)
-    CloseSearchBtn.Position = UDim2.new(1, -42, 0, 8)
-    CloseSearchBtn.BackgroundColor3 = Color3.fromRGB(200, 55, 65)
-    CloseSearchBtn.Text = "X"
-    CloseSearchBtn.Font = Enum.Font.GothamBlack
-    CloseSearchBtn.TextSize = 13
-    CloseSearchBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    CloseSearchBtn.ZIndex = 26
-    Instance.new("UICorner", CloseSearchBtn).CornerRadius = UDim.new(0, 7)
-
-    -- Lista de Resultados
-    local ResultsScroll = Instance.new("ScrollingFrame", SearchOverlay)
-    ResultsScroll.Size = UDim2.new(1, -16, 1, -54)
-    ResultsScroll.Position = UDim2.new(0, 8, 0, 48)
-    ResultsScroll.BackgroundTransparency = 1
-    ResultsScroll.BorderSizePixel = 0
-    ResultsScroll.ScrollBarThickness = 3
-    ResultsScroll.ScrollBarImageColor3 = CurrentTheme.Primary
-    ResultsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    ResultsScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-    ResultsScroll.ZIndex = 26
-
-    local ResLayout = Instance.new("UIListLayout", ResultsScroll)
-    ResLayout.Padding = UDim.new(0, 6)
-    ResLayout.SortOrder = Enum.SortOrder.LayoutOrder
-
-    -- Indexador de todas as funções de todas as abas
-    local AllFunctionsIndex = {}
-    local function IndexAllFunctions()
-        table.clear(AllFunctionsIndex)
-        for _, tabEntry in ipairs(Tabs) do
-            local tabName = tabEntry.Btn.Text
-            local page = tabEntry.Page
-
-            for _, item in ipairs(page:GetChildren()) do
-                if item:IsA("GuiObject") and item.LayoutOrder >= 0 then
-                    local titleText = nil
-                    if item:IsA("TextButton") then
-                        titleText = item.Text
-                    elseif item:IsA("Frame") then
-                        local lbl = item:FindFirstChildOfClass("TextLabel")
-                        if lbl then
-                            titleText = lbl.Text
-                        else
-                            local hdr = item:FindFirstChildOfClass("TextButton")
-                            if hdr and hdr:FindFirstChildOfClass("TextLabel") then
-                                titleText = hdr:FindFirstChildOfClass("TextLabel").Text
-                            end
-                        end
-                    end
-
-                    if titleText and titleText ~= "" and not string.find(titleText, "Alvo Atual:") then
-                        table.insert(AllFunctionsIndex, {
-                            Title = titleText,
-                            TabName = tabName,
-                            TabBtn = tabEntry.Btn,
-                            Page = page,
-                            Element = item
-                        })
-                    end
-                end
-            end
-        end
-    end
-
-    SearchSystem.ToggleBtn = SearchToggleBtn
-    SearchSystem.Overlay = SearchOverlay
-    SearchSystem.Input = SearchInput
-    SearchSystem.CountLabel = CountLabel
-    SearchSystem.CloseBtn = CloseSearchBtn
-    SearchSystem.ResultsScroll = ResultsScroll
-    SearchSystem.Index = AllFunctionsIndex
-    SearchSystem.RebuildIndex = IndexAllFunctions
-end
--- ==========================================
--- PARTE 22: FILTRO INTELIGENTE, AUTO-SCROLL & BORDA PISCANTE
--- ==========================================
-do
-    local Overlay = SearchSystem.Overlay
-    local Input = SearchSystem.Input
-    local ResultsScroll = SearchSystem.ResultsScroll
-    local CountLabel = SearchSystem.CountLabel
-
-    -- Abre a aba, desliza o scroll e pisca a borda na cor do tema por 1 segundo
-    local function FocusAndHighlightItem(entry)
-        Overlay.Visible = false
-        PlaySound(6895079853, 0.5)
-
-        -- 1. Muda para a aba exata da função
-        for _, t in ipairs(Tabs) do
-            t.Page.Visible = false
-            TweenService:Create(t.Btn, TweenInfo.new(0.2), {BackgroundColor3 = CurrentTheme.Element, TextColor3 = Color3.fromRGB(180, 180, 190)}):Play()
-        end
-        entry.Page.Visible = true
-        TweenService:Create(entry.TabBtn, TweenInfo.new(0.2), {BackgroundColor3 = CurrentTheme.Primary, TextColor3 = Color3.fromRGB(255, 255, 255)}):Play()
-
-        -- 2. Rola a barra lateral até o botão da aba aparecer
-        task.wait(0.05)
-        local sideTargetY = math.max(0, entry.TabBtn.AbsolutePosition.Y - SideBar.AbsolutePosition.Y + SideBar.CanvasPosition.Y - 40)
-        TweenService:Create(SideBar, TweenInfo.new(0.25, Enum.EasingStyle.Quart), {CanvasPosition = Vector2.new(0, sideTargetY)}):Play()
-
-        -- 3. Rola a página até a posição exata do botão/toggle/slider
-        local elemPosY = entry.Element.AbsolutePosition.Y - entry.Page.AbsolutePosition.Y + entry.Page.CanvasPosition.Y
-        local targetCanvasY = math.max(0, elemPosY - 45)
-        TweenService:Create(entry.Page, TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-            CanvasPosition = Vector2.new(0, targetCanvasY)
-        }):Play()
-
-        -- 4. Pisca a borda na cor atual do tema por 1 segundo
-        local oldStroke = entry.Element:FindFirstChild("BSSearchFlashStroke")
-        if oldStroke then oldStroke:Destroy() end
-
-        local flashStroke = Instance.new("UIStroke", entry.Element)
-        flashStroke.Name = "BSSearchFlashStroke"
-        flashStroke.Color = CurrentTheme.Primary
-        flashStroke.Thickness = 2.8
-        flashStroke.Transparency = 0
-
-        task.spawn(function()
-            local startTime = tick()
-            while tick() - startTime < 1.05 and flashStroke and flashStroke.Parent do
-                flashStroke.Color = CurrentTheme.Primary
-                TweenService:Create(flashStroke, TweenInfo.new(0.14), {Transparency = 0.85}):Play()
-                task.wait(0.15)
-                if not flashStroke or not flashStroke.Parent then break end
-                TweenService:Create(flashStroke, TweenInfo.new(0.14), {Transparency = 0}):Play()
-                task.wait(0.15)
-            end
-            if flashStroke and flashStroke.Parent then
-                flashStroke:Destroy()
-            end
-        end)
-    end
-
-    -- Atualiza os cards conforme você digita
-    local function UpdateSearchResults(query)
-        for _, c in ipairs(ResultsScroll:GetChildren()) do
-            if c:IsA("TextButton") then c:Destroy() end
-        end
-
-        local cleanQ = string.lower((query or ""):gsub("^%s+", ""))
-        local totalFound = 0
-
-        for _, entry in ipairs(SearchSystem.Index) do
-            local cleanTitle = string.lower(entry.Title)
-            local matched = false
-
-            if cleanQ == "" then
-                matched = true
-            elseif #cleanQ == 1 then
-                matched = (string.sub(cleanTitle, 1, 1) == cleanQ)
-            else
-                matched = (string.find(cleanTitle, cleanQ, 1, true) ~= nil)
-            end
-
-            if matched then
-                totalFound += 1
-                local ResBtn = Instance.new("TextButton", ResultsScroll)
-                ResBtn.Size = UDim2.new(1, -4, 0, 42)
-                ResBtn.BackgroundColor3 = CurrentTheme.Element
-                ResBtn.Text = ""
-                ResBtn.ZIndex = 27
-                Instance.new("UICorner", ResBtn).CornerRadius = UDim.new(0, 7)
-
-                local RTitle = Instance.new("TextLabel", ResBtn)
-                RTitle.Size = UDim2.new(1, -95, 0, 20)
-                RTitle.Position = UDim2.new(0, 10, 0, 3)
-                RTitle.BackgroundTransparency = 1
-                RTitle.Text = entry.Title
-                RTitle.Font = Enum.Font.GothamBold
-                RTitle.TextSize = 12
-                RTitle.TextColor3 = Color3.fromRGB(240, 245, 255)
-                RTitle.TextXAlignment = Enum.TextXAlignment.Left
-                RTitle.TextTruncate = Enum.TextTruncate.AtEnd
-                RTitle.ZIndex = 28
-
-                local RSub = Instance.new("TextLabel", ResBtn)
-                RSub.Size = UDim2.new(1, -95, 0, 16)
-                RSub.Position = UDim2.new(0, 10, 0, 22)
-                RSub.BackgroundTransparency = 1
-                RSub.Text = "Está na aba: " .. entry.TabName
-                RSub.Font = Enum.Font.GothamMedium
-                RSub.TextSize = 11
-                RSub.TextColor3 = CurrentTheme.Primary
-                RSub.TextXAlignment = Enum.TextXAlignment.Left
-                RSub.ZIndex = 28
-
-                local GoBadge = Instance.new("TextLabel", ResBtn)
-                GoBadge.Size = UDim2.new(0, 70, 0, 24)
-                GoBadge.Position = UDim2.new(1, -78, 0.5, -12)
-                GoBadge.BackgroundColor3 = CurrentTheme.Primary
-                GoBadge.Text = "Ir até lá"
-                GoBadge.Font = Enum.Font.GothamBold
-                GoBadge.TextSize = 11
-                GoBadge.TextColor3 = Color3.fromRGB(255, 255, 255)
-                GoBadge.ZIndex = 28
-                Instance.new("UICorner", GoBadge).CornerRadius = UDim.new(0, 5)
-
-                ResBtn.MouseButton1Click:Connect(function()
-                    FocusAndHighlightItem(entry)
-                end)
-            end
-        end
-
-        CountLabel.Text = tostring(totalFound)
-    end
-
-    SearchSystem.ToggleBtn.MouseButton1Click:Connect(function()
-        PlaySound(nil, 0.45)
-        if minimized then
-            minimized = false
-            MinBtn.Text = "-"
-            TweenService:Create(MainFrame, TweenInfo.new(0.25), {Size = normalSize}):Play()
-        end
-        Overlay.Visible = not Overlay.Visible
-        if Overlay.Visible then
-            SearchSystem.RebuildIndex()
-            Input.Text = ""
-            UpdateSearchResults("")
-            Input:CaptureFocus()
-        end
-    end)
-
-    SearchSystem.CloseBtn.MouseButton1Click:Connect(function()
-        PlaySound(nil, 0.4)
-        Overlay.Visible = false
-    end)
-
-    Input:GetPropertyChangedSignal("Text"):Connect(function()
-        UpdateSearchResults(Input.Text)
-    end)
-
-    Notify("Pesquisa Ativa", "Clique na lupa 🔍 no topo para buscar funções!")
-end
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -1099,6 +799,214 @@ CreateDropdown(CamPage, "Cor da Mira Central", {"Azul Tema", "Branco Puro", "Ver
     elseif col == "Vermelho" then c = Color3.fromRGB(255, 50, 50) end
     CH_H.BackgroundColor3 = c
     CH_V.BackgroundColor3 = c
+end)
+local PlayerPage, PlayerTabBtn = CreateTab("JOGADOR", 5)
+
+local PlayerStates = {
+    EspHighlight = false,
+    SpinBot = false,
+    SpinSpeed = 20,
+    NoClip = false
+}
+
+CreateToggle(PlayerPage, "Highlight ESP (Contorno)", "Destaca todos os jogadores através das paredes", false, function(val)
+    PlayerStates.EspHighlight = val
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local old = plr.Character:FindFirstChild("BlackShiftESP")
+            if val and not old then
+                local hl = Instance.new("Highlight", plr.Character)
+                hl.Name = "BlackShiftESP"
+                hl.FillColor = CurrentTheme.Primary
+                hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+                hl.FillTransparency = 0.5
+            elseif not val and old then
+                old:Destroy()
+            end
+        end
+    end
+end)
+
+CreateToggle(PlayerPage, "Atravessar Paredes (NoClip)", "Desativa colisões do personagem para passar objetos", false, function(val)
+    PlayerStates.NoClip = val
+end)
+
+CreateToggle(PlayerPage, "Modo Giro (SpinBot)", "Faz o personagem girar continuamente", false, function(val)
+    PlayerStates.SpinBot = val
+end)
+
+CreateSlider(PlayerPage, "Velocidade do Giro", 5, 100, 20, "x", function(val)
+    PlayerStates.SpinSpeed = val
+end)
+
+CreateButton(PlayerPage, "Resetar Personagem (Respawn)", function()
+    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
+        LocalPlayer.Character:FindFirstChildOfClass("Humanoid").Health = 0
+    end
+end)
+local VisualPage, VisualTabBtn = CreateTab("VISUAIS", 6)
+
+CreateToggle(VisualPage, "Visão Noturna (FullBright)", "Ilumina mapas escuros removendo sombras", false, function(val)
+    if val then
+        Lighting.Brightness = 2
+        Lighting.ClockTime = 14
+        Lighting.GlobalShadows = false
+    else
+        Lighting.Brightness = 1
+        Lighting.GlobalShadows = true
+    end
+end)
+
+CreateToggle(VisualPage, "Remover Neblina (No Fog)", "Limpa a neblina para enxergar longe", false, function(val)
+    if val then Lighting.FogEnd = 100000 end
+end)
+
+CreateToggle(VisualPage, "Rastro Neon no Personagem", "Cria um rastro luminoso ao se movimentar", false, function(val)
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("HumanoidRootPart") then
+        local hrp = char.HumanoidRootPart
+        local existing = hrp:FindFirstChild("BlackShiftTrail")
+        if val and not existing then
+            local a0 = Instance.new("Attachment", hrp)
+            a0.Position = Vector3.new(0, 1, 0)
+            local a1 = Instance.new("Attachment", hrp)
+            a1.Position = Vector3.new(0, -1, 0)
+            local trail = Instance.new("Trail", hrp)
+            trail.Name = "BlackShiftTrail"
+            trail.Attachment0 = a0
+            trail.Attachment1 = a1
+            trail.Lifetime = 0.45
+            trail.Color = ColorSequence.new(CurrentTheme.Primary)
+        elseif not val and existing then
+            existing:Destroy()
+        end
+    end
+end)
+
+CreateDropdown(VisualPage, "Filtro de Horário do Céu", {"Padrão do Jogo", "Meio-Dia Claro", "Pôr do Sol", "Meia-Noite"}, "Padrão do Jogo", function(timeChoice)
+    if timeChoice == "Meio-Dia Claro" then Lighting.ClockTime = 12
+    elseif timeChoice == "Pôr do Sol" then Lighting.ClockTime = 17.8
+    elseif timeChoice == "Meia-Noite" then Lighting.ClockTime = 0 end
+end)
+
+local TpPage, TpTabBtn = CreateTab("TELEPORT", 7)
+local SavedCFrame = nil
+
+CreateButton(TpPage, "Salvar Posição Atual (Waypoint)", function()
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("HumanoidRootPart") then
+        SavedCFrame = char.HumanoidRootPart.CFrame
+        Notify("Waypoint Salvo", "Coordenada gravada na memória!")
+    end
+end)
+
+CreateButton(TpPage, "Teleportar para Posição Salva", function()
+    local char = LocalPlayer.Character
+    if SavedCFrame and char and char:FindFirstChild("HumanoidRootPart") then
+        char.HumanoidRootPart.CFrame = SavedCFrame
+        Notify("Teleporte", "Movido para a posição salva!")
+    else
+        Notify("Aviso", "Nenhuma posição salva ainda.")
+    end
+end)
+
+CreateButton(TpPage, "Teleportar para Jogador Aleatório", function()
+    local list = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+            table.insert(list, p)
+        end
+    end
+    if #list > 0 then
+        local target = list[math.random(1, #list)]
+        local myChar = LocalPlayer.Character
+        if myChar and myChar:FindFirstChild("HumanoidRootPart") then
+            myChar.HumanoidRootPart.CFrame = target.Character.HumanoidRootPart.CFrame * CFrame.new(0, 3, 2)
+            Notify("Teleporte", "Foi até: " .. target.DisplayName)
+        end
+    end
+end)
+
+CreateButton(TpPage, "Subir 50 Studs (Teleporte Alto)", function()
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("HumanoidRootPart") then
+        char.HumanoidRootPart.CFrame = char.HumanoidRootPart.CFrame + Vector3.new(0, 50, 0)
+    end
+end)
+local ExtraPage, ExtraTabBtn = CreateTab("EXTRAS", 8)
+local AntiAfkActive = false
+
+LocalPlayer.Idled:Connect(function()
+    if AntiAfkActive then
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new())
+    end
+end)
+
+CreateToggle(ExtraPage, "Anti-AFK (Não Cair Parado)", "Evita desconexão após 20 minutos inativo", false, function(val)
+    AntiAfkActive = val
+    Notify("Anti-AFK", val and "Proteção ativada!" or "Proteção desligada.")
+end)
+
+CreateButton(ExtraPage, "Otimizar FPS (Modo Batata)", function()
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v:IsA("BasePart") then
+            v.Material = Enum.Material.SmoothPlastic
+            v.Reflectance = 0
+        elseif v:IsA("Decal") or v:IsA("Texture") then
+            v.Transparency = 1
+        elseif v:IsA("ParticleEmitter") or v:IsA("Trail") then
+            v.Enabled = false
+        end
+    end
+    Notify("FPS Boost", "Texturas e partículas reduzidas!")
+end)
+
+CreateButton(ExtraPage, "Copiar ID do Jogo (PlaceId)", function()
+    if setclipboard then
+        setclipboard(tostring(game.PlaceId))
+        Notify("Copiado!", "PlaceId copiado!")
+    end
+end)
+
+local ConfigPage, ConfigTabBtn = CreateTab("CONFIG", 9)
+
+CreateDropdown(ConfigPage, "Tema Visual do Painel", {"Azul Cyber (Padrão)", "Roxo Neon", "Vermelho Crimson", "Verde Matrix", "Branco Clean"}, "Azul Cyber (Padrão)", function(theme)
+    if theme == "Azul Cyber (Padrão)" then
+        ApplyTheme(Color3.fromRGB(0, 150, 255), Color3.fromRGB(16, 16, 20), Color3.fromRGB(22, 22, 28), Color3.fromRGB(28, 28, 36))
+    elseif theme == "Roxo Neon" then
+        ApplyTheme(Color3.fromRGB(170, 60, 255), Color3.fromRGB(18, 14, 24), Color3.fromRGB(25, 20, 34), Color3.fromRGB(34, 26, 46))
+    elseif theme == "Vermelho Crimson" then
+        ApplyTheme(Color3.fromRGB(255, 55, 75), Color3.fromRGB(20, 14, 16), Color3.fromRGB(28, 18, 22), Color3.fromRGB(38, 24, 28))
+    elseif theme == "Verde Matrix" then
+        ApplyTheme(Color3.fromRGB(0, 230, 118), Color3.fromRGB(12, 20, 16), Color3.fromRGB(18, 28, 22), Color3.fromRGB(24, 38, 30))
+    elseif theme == "Branco Clean" then
+        ApplyTheme(Color3.fromRGB(0, 120, 215), Color3.fromRGB(235, 235, 240), Color3.fromRGB(220, 220, 228), Color3.fromRGB(205, 205, 215))
+    end
+end)
+
+CreateDropdown(ConfigPage, "Efeito Sonoro dos Cliques", {"Clique Moderno", "Pop Suave", "Sci-Fi Tech", "Botão Mecânico"}, "Clique Moderno", function(snd)
+    if snd == "Clique Moderno" then CurrentSoundId = 452267918
+    elseif snd == "Pop Suave" then CurrentSoundId = 6895079853
+    elseif snd == "Sci-Fi Tech" then CurrentSoundId = 5852470908
+    elseif snd == "Botão Mecânico" then CurrentSoundId = 12221967 end
+    PlaySound(CurrentSoundId, 0.6)
+end)
+
+CreateToggle(ConfigPage, "Sons da Interface", "Ativa ou silencia todos os sons do painel", true, function(val)
+    SoundEnabled = val
+end)
+
+CreateButton(ConfigPage, "Centralizar Painel na Tela", function()
+    TweenService:Create(MainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Back), {Position = UDim2.new(0.5, -240, 0.5, -155)}):Play()
+end)
+
+CreateButton(ConfigPage, "Fechar / Destruir Painel", function()
+    PlaySound(nil, 0.5)
+    pcall(function() RunService:UnbindFromRenderStep("BlackShiftMasterLock") end)
+    TweenService:Create(MainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.In), {Size = UDim2.new(0, 0, 0, 0)}):Play()
+    task.wait(0.26)
+    ScreenGui:Destroy()
 end)
 local PlayerPage, PlayerTabBtn = CreateTab("JOGADOR", 5)
 
@@ -2169,4 +2077,304 @@ do
 
     task.delay(0.3, LoadProfile)
     Notify("BLACK SHIFT V20", "20 Abas prontas e Shift Lock corrigido!")
+end
+-- ==========================================
+-- PARTE 21: BARRA DE PESQUISA NA TOPBAR (DIREITA DO TÍTULO)
+-- ==========================================
+local SearchSystem = {}
+
+do
+    -- Ajusta o espaço do título "BLACK SHIFT" para caber a barra de pesquisa ao lado
+    TitleLabel.Size = UDim2.new(0, 145, 1, 0)
+
+    -- Barra de Pesquisa visível direto na TopBar, à direita de BLACK SHIFT
+    local TopSearchBox = Instance.new("TextBox", TopBar)
+    TopSearchBox.Name = "TopBarSearchInput"
+    TopSearchBox.Size = UDim2.new(1, -210, 0, 28)
+    TopSearchBox.Position = UDim2.new(0, 162, 0.5, -14)
+    TopSearchBox.BackgroundColor3 = CurrentTheme.Element
+    TopSearchBox.PlaceholderText = "🔍 Pesquisar função..."
+    TopSearchBox.Text = ""
+    TopSearchBox.Font = Enum.Font.GothamBold
+    TopSearchBox.TextSize = 11
+    TopSearchBox.TextColor3 = Color3.fromRGB(245, 248, 255)
+    TopSearchBox.PlaceholderColor3 = Color3.fromRGB(150, 155, 175)
+    TopSearchBox.ClearTextOnFocus = false
+    TopSearchBox.TextXAlignment = Enum.TextXAlignment.Left
+    Instance.new("UICorner", TopSearchBox).CornerRadius = UDim.new(0, 6)
+    table.insert(ThemeElements.ElementBoxes, TopSearchBox)
+
+    local BoxPad = Instance.new("UIPadding", TopSearchBox)
+    BoxPad.PaddingLeft = UDim.new(0, 8)
+    BoxPad.PaddingRight = UDim.new(0, 8)
+
+    local BoxStroke = Instance.new("UIStroke", TopSearchBox)
+    BoxStroke.Color = CurrentTheme.Primary
+    BoxStroke.Thickness = 1.2
+    table.insert(ThemeElements.Strokes, BoxStroke)
+
+    -- Painel Flutuante que abre abaixo da barra quando você digita
+    local SearchOverlay = Instance.new("Frame", MainFrame)
+    SearchOverlay.Name = "GlobalSearchOverlay"
+    SearchOverlay.Size = UDim2.new(1, -16, 1, -52)
+    SearchOverlay.Position = UDim2.new(0, 8, 0, 47)
+    SearchOverlay.BackgroundColor3 = CurrentTheme.Bg
+    SearchOverlay.Visible = false
+    SearchOverlay.ZIndex = 25
+    Instance.new("UICorner", SearchOverlay).CornerRadius = UDim.new(0, 8)
+    table.insert(ThemeElements.Backgrounds, SearchOverlay)
+
+    local OverlayStroke = Instance.new("UIStroke", SearchOverlay)
+    OverlayStroke.Color = CurrentTheme.Primary
+    OverlayStroke.Thickness = 1.5
+    table.insert(ThemeElements.Strokes, OverlayStroke)
+
+    -- Cabeçalho interno dos resultados + Botão Fechar
+    local HeaderInfo = Instance.new("TextLabel", SearchOverlay)
+    HeaderInfo.Size = UDim2.new(1, -85, 0, 26)
+    HeaderInfo.Position = UDim2.new(0, 10, 0, 6)
+    HeaderInfo.BackgroundTransparency = 1
+    HeaderInfo.Text = "Resultados encontrados (0):"
+    HeaderInfo.Font = Enum.Font.GothamBold
+    HeaderInfo.TextSize = 11
+    HeaderInfo.TextColor3 = CurrentTheme.Primary
+    HeaderInfo.TextXAlignment = Enum.TextXAlignment.Left
+    HeaderInfo.ZIndex = 26
+    table.insert(ThemeElements.Accents, HeaderInfo)
+
+    local CloseSearchBtn = Instance.new("TextButton", SearchOverlay)
+    CloseSearchBtn.Size = UDim2.new(0, 68, 0, 24)
+    CloseSearchBtn.Position = UDim2.new(1, -76, 0, 7)
+    CloseSearchBtn.BackgroundColor3 = Color3.fromRGB(200, 55, 65)
+    CloseSearchBtn.Text = "Fechar"
+    CloseSearchBtn.Font = Enum.Font.GothamBold
+    CloseSearchBtn.TextSize = 11
+    CloseSearchBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    CloseSearchBtn.ZIndex = 26
+    Instance.new("UICorner", CloseSearchBtn).CornerRadius = UDim.new(0, 5)
+
+    -- Lista de Resultados
+    local ResultsScroll = Instance.new("ScrollingFrame", SearchOverlay)
+    ResultsScroll.Size = UDim2.new(1, -16, 1, -40)
+    ResultsScroll.Position = UDim2.new(0, 8, 0, 36)
+    ResultsScroll.BackgroundTransparency = 1
+    ResultsScroll.BorderSizePixel = 0
+    ResultsScroll.ScrollBarThickness = 3
+    ResultsScroll.ScrollBarImageColor3 = CurrentTheme.Primary
+    ResultsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    ResultsScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    ResultsScroll.ZIndex = 26
+
+    local ResLayout = Instance.new("UIListLayout", ResultsScroll)
+    ResLayout.Padding = UDim.new(0, 6)
+    ResLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    -- Indexador de todas as funções de todas as abas
+    local AllFunctionsIndex = {}
+    local function IndexAllFunctions()
+        table.clear(AllFunctionsIndex)
+        for _, tabEntry in ipairs(Tabs) do
+            local tabName = tabEntry.Btn.Text
+            local page = tabEntry.Page
+
+            for _, item in ipairs(page:GetChildren()) do
+                if item:IsA("GuiObject") and item.LayoutOrder >= 0 then
+                    local titleText = nil
+                    if item:IsA("TextButton") then
+                        titleText = item.Text
+                    elseif item:IsA("Frame") then
+                        local lbl = item:FindFirstChildOfClass("TextLabel")
+                        if lbl then
+                            titleText = lbl.Text
+                        else
+                            local hdr = item:FindFirstChildOfClass("TextButton")
+                            if hdr and hdr:FindFirstChildOfClass("TextLabel") then
+                                titleText = hdr:FindFirstChildOfClass("TextLabel").Text
+                            end
+                        end
+                    end
+
+                    if titleText and titleText ~= "" and not string.find(titleText, "Alvo Atual:") then
+                        table.insert(AllFunctionsIndex, {
+                            Title = titleText,
+                            TabName = tabName,
+                            TabBtn = tabEntry.Btn,
+                            Page = page,
+                            Element = item
+                        })
+                    end
+                end
+            end
+        end
+    end
+
+    SearchSystem.Input = TopSearchBox
+    SearchSystem.Overlay = SearchOverlay
+    SearchSystem.HeaderInfo = HeaderInfo
+    SearchSystem.CloseBtn = CloseSearchBtn
+    SearchSystem.ResultsScroll = ResultsScroll
+    SearchSystem.Index = AllFunctionsIndex
+    SearchSystem.RebuildIndex = IndexAllFunctions
+end
+-- ==========================================
+-- PARTE 22: FILTRO INTELIGENTE, AUTO-SCROLL & BORDA PISCANTE
+-- ==========================================
+do
+    local Overlay = SearchSystem.Overlay
+    local Input = SearchSystem.Input
+    local ResultsScroll = SearchSystem.ResultsScroll
+    local HeaderInfo = SearchSystem.HeaderInfo
+
+    -- Abre a aba, desliza o scroll e pisca a borda na cor do tema por 1 segundo
+    local function FocusAndHighlightItem(entry)
+        Overlay.Visible = false
+        Input.Text = ""
+        PlaySound(6895079853, 0.5)
+
+        -- 1. Muda para a aba exata da função
+        for _, t in ipairs(Tabs) do
+            t.Page.Visible = false
+            TweenService:Create(t.Btn, TweenInfo.new(0.2), {BackgroundColor3 = CurrentTheme.Element, TextColor3 = Color3.fromRGB(180, 180, 190)}):Play()
+        end
+        entry.Page.Visible = true
+        TweenService:Create(entry.TabBtn, TweenInfo.new(0.2), {BackgroundColor3 = CurrentTheme.Primary, TextColor3 = Color3.fromRGB(255, 255, 255)}):Play()
+
+        -- 2. Rola a barra lateral até o botão da aba aparecer
+        task.wait(0.05)
+        local sideTargetY = math.max(0, entry.TabBtn.AbsolutePosition.Y - SideBar.AbsolutePosition.Y + SideBar.CanvasPosition.Y - 40)
+        TweenService:Create(SideBar, TweenInfo.new(0.25, Enum.EasingStyle.Quart), {CanvasPosition = Vector2.new(0, sideTargetY)}):Play()
+
+        -- 3. Rola a página até a posição exata do botão/toggle/slider
+        local elemPosY = entry.Element.AbsolutePosition.Y - entry.Page.AbsolutePosition.Y + entry.Page.CanvasPosition.Y
+        local targetCanvasY = math.max(0, elemPosY - 45)
+        TweenService:Create(entry.Page, TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+            CanvasPosition = Vector2.new(0, targetCanvasY)
+        }):Play()
+
+        -- 4. Pisca a borda na cor atual do tema por 1 segundo
+        local oldStroke = entry.Element:FindFirstChild("BSSearchFlashStroke")
+        if oldStroke then oldStroke:Destroy() end
+
+        local flashStroke = Instance.new("UIStroke", entry.Element)
+        flashStroke.Name = "BSSearchFlashStroke"
+        flashStroke.Color = CurrentTheme.Primary
+        flashStroke.Thickness = 2.8
+        flashStroke.Transparency = 0
+
+        task.spawn(function()
+            local startTime = tick()
+            while tick() - startTime < 1.05 and flashStroke and flashStroke.Parent do
+                flashStroke.Color = CurrentTheme.Primary
+                TweenService:Create(flashStroke, TweenInfo.new(0.14), {Transparency = 0.85}):Play()
+                task.wait(0.15)
+                if not flashStroke or not flashStroke.Parent then break end
+                TweenService:Create(flashStroke, TweenInfo.new(0.14), {Transparency = 0}):Play()
+                task.wait(0.15)
+            end
+            if flashStroke and flashStroke.Parent then
+                flashStroke:Destroy()
+            end
+        end)
+    end
+
+    -- Atualiza os cards conforme você digita
+    local function UpdateSearchResults(query)
+        for _, c in ipairs(ResultsScroll:GetChildren()) do
+            if c:IsA("TextButton") then c:Destroy() end
+        end
+
+        local cleanQ = string.lower((query or ""):gsub("^%s+", ""))
+        local totalFound = 0
+
+        for _, entry in ipairs(SearchSystem.Index) do
+            local cleanTitle = string.lower(entry.Title)
+            local matched = false
+
+            if cleanQ == "" then
+                matched = true
+            elseif #cleanQ == 1 then
+                matched = (string.sub(cleanTitle, 1, 1) == cleanQ)
+            else
+                matched = (string.find(cleanTitle, cleanQ, 1, true) ~= nil)
+            end
+
+            if matched then
+                totalFound += 1
+                local ResBtn = Instance.new("TextButton", ResultsScroll)
+                ResBtn.Size = UDim2.new(1, -4, 0, 42)
+                ResBtn.BackgroundColor3 = CurrentTheme.Element
+                ResBtn.Text = ""
+                ResBtn.ZIndex = 27
+                Instance.new("UICorner", ResBtn).CornerRadius = UDim.new(0, 7)
+
+                local RTitle = Instance.new("TextLabel", ResBtn)
+                RTitle.Size = UDim2.new(1, -95, 0, 20)
+                RTitle.Position = UDim2.new(0, 10, 0, 3)
+                RTitle.BackgroundTransparency = 1
+                RTitle.Text = entry.Title
+                RTitle.Font = Enum.Font.GothamBold
+                RTitle.TextSize = 12
+                RTitle.TextColor3 = Color3.fromRGB(240, 245, 255)
+                RTitle.TextXAlignment = Enum.TextXAlignment.Left
+                RTitle.TextTruncate = Enum.TextTruncate.AtEnd
+                RTitle.ZIndex = 28
+
+                local RSub = Instance.new("TextLabel", ResBtn)
+                RSub.Size = UDim2.new(1, -95, 0, 16)
+                RSub.Position = UDim2.new(0, 10, 0, 22)
+                RSub.BackgroundTransparency = 1
+                RSub.Text = "Está na aba: " .. entry.TabName
+                RSub.Font = Enum.Font.GothamMedium
+                RSub.TextSize = 11
+                RSub.TextColor3 = CurrentTheme.Primary
+                RSub.TextXAlignment = Enum.TextXAlignment.Left
+                RSub.ZIndex = 28
+
+                local GoBadge = Instance.new("TextLabel", ResBtn)
+                GoBadge.Size = UDim2.new(0, 70, 0, 24)
+                GoBadge.Position = UDim2.new(1, -78, 0.5, -12)
+                GoBadge.BackgroundColor3 = CurrentTheme.Primary
+                GoBadge.Text = "Ir até lá"
+                GoBadge.Font = Enum.Font.GothamBold
+                GoBadge.TextSize = 11
+                GoBadge.TextColor3 = Color3.fromRGB(255, 255, 255)
+                GoBadge.ZIndex = 28
+                Instance.new("UICorner", GoBadge).CornerRadius = UDim.new(0, 5)
+
+                ResBtn.MouseButton1Click:Connect(function()
+                    FocusAndHighlightItem(entry)
+                end)
+            end
+        end
+
+        HeaderInfo.Text = "Resultados encontrados (" .. tostring(totalFound) .. "):"
+    end
+
+    -- Abre automaticamente ao clicar na barra de pesquisa do topo
+    Input.Focused:Connect(function()
+        if minimized then
+            minimized = false
+            MinBtn.Text = "-"
+            TweenService:Create(MainFrame, TweenInfo.new(0.25), {Size = normalSize}):Play()
+        end
+        SearchSystem.RebuildIndex()
+        Overlay.Visible = true
+        UpdateSearchResults(Input.Text)
+    end)
+
+    Input:GetPropertyChangedSignal("Text"):Connect(function()
+        if not Overlay.Visible and Input.Text ~= "" then
+            SearchSystem.RebuildIndex()
+            Overlay.Visible = true
+        end
+        UpdateSearchResults(Input.Text)
+    end)
+
+    SearchSystem.CloseBtn.MouseButton1Click:Connect(function()
+        PlaySound(nil, 0.4)
+        Overlay.Visible = false
+        Input.Text = ""
+    end)
+
+    Notify("Pesquisa Pronta", "Toque na barra ao lado de BLACK SHIFT para buscar!")
 end
