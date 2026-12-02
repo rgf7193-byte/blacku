@@ -1008,214 +1008,6 @@ CreateButton(ConfigPage, "Fechar / Destruir Painel", function()
     task.wait(0.26)
     ScreenGui:Destroy()
 end)
-local PlayerPage, PlayerTabBtn = CreateTab("JOGADOR", 5)
-
-local PlayerStates = {
-    EspHighlight = false,
-    SpinBot = false,
-    SpinSpeed = 20,
-    NoClip = false
-}
-
-CreateToggle(PlayerPage, "Highlight ESP (Contorno)", "Destaca todos os jogadores através das paredes", false, function(val)
-    PlayerStates.EspHighlight = val
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer and plr.Character then
-            local old = plr.Character:FindFirstChild("BlackShiftESP")
-            if val and not old then
-                local hl = Instance.new("Highlight", plr.Character)
-                hl.Name = "BlackShiftESP"
-                hl.FillColor = CurrentTheme.Primary
-                hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-                hl.FillTransparency = 0.5
-            elseif not val and old then
-                old:Destroy()
-            end
-        end
-    end
-end)
-
-CreateToggle(PlayerPage, "Atravessar Paredes (NoClip)", "Desativa colisões do personagem para passar objetos", false, function(val)
-    PlayerStates.NoClip = val
-end)
-
-CreateToggle(PlayerPage, "Modo Giro (SpinBot)", "Faz o personagem girar continuamente", false, function(val)
-    PlayerStates.SpinBot = val
-end)
-
-CreateSlider(PlayerPage, "Velocidade do Giro", 5, 100, 20, "x", function(val)
-    PlayerStates.SpinSpeed = val
-end)
-
-CreateButton(PlayerPage, "Resetar Personagem (Respawn)", function()
-    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
-        LocalPlayer.Character:FindFirstChildOfClass("Humanoid").Health = 0
-    end
-end)
-local VisualPage, VisualTabBtn = CreateTab("VISUAIS", 6)
-
-CreateToggle(VisualPage, "Visão Noturna (FullBright)", "Ilumina mapas escuros removendo sombras", false, function(val)
-    if val then
-        Lighting.Brightness = 2
-        Lighting.ClockTime = 14
-        Lighting.GlobalShadows = false
-    else
-        Lighting.Brightness = 1
-        Lighting.GlobalShadows = true
-    end
-end)
-
-CreateToggle(VisualPage, "Remover Neblina (No Fog)", "Limpa a neblina para enxergar longe", false, function(val)
-    if val then Lighting.FogEnd = 100000 end
-end)
-
-CreateToggle(VisualPage, "Rastro Neon no Personagem", "Cria um rastro luminoso ao se movimentar", false, function(val)
-    local char = LocalPlayer.Character
-    if char and char:FindFirstChild("HumanoidRootPart") then
-        local hrp = char.HumanoidRootPart
-        local existing = hrp:FindFirstChild("BlackShiftTrail")
-        if val and not existing then
-            local a0 = Instance.new("Attachment", hrp)
-            a0.Position = Vector3.new(0, 1, 0)
-            local a1 = Instance.new("Attachment", hrp)
-            a1.Position = Vector3.new(0, -1, 0)
-            local trail = Instance.new("Trail", hrp)
-            trail.Name = "BlackShiftTrail"
-            trail.Attachment0 = a0
-            trail.Attachment1 = a1
-            trail.Lifetime = 0.45
-            trail.Color = ColorSequence.new(CurrentTheme.Primary)
-        elseif not val and existing then
-            existing:Destroy()
-        end
-    end
-end)
-
-CreateDropdown(VisualPage, "Filtro de Horário do Céu", {"Padrão do Jogo", "Meio-Dia Claro", "Pôr do Sol", "Meia-Noite"}, "Padrão do Jogo", function(timeChoice)
-    if timeChoice == "Meio-Dia Claro" then Lighting.ClockTime = 12
-    elseif timeChoice == "Pôr do Sol" then Lighting.ClockTime = 17.8
-    elseif timeChoice == "Meia-Noite" then Lighting.ClockTime = 0 end
-end)
-
-local TpPage, TpTabBtn = CreateTab("TELEPORT", 7)
-local SavedCFrame = nil
-
-CreateButton(TpPage, "Salvar Posição Atual (Waypoint)", function()
-    local char = LocalPlayer.Character
-    if char and char:FindFirstChild("HumanoidRootPart") then
-        SavedCFrame = char.HumanoidRootPart.CFrame
-        Notify("Waypoint Salvo", "Coordenada gravada na memória!")
-    end
-end)
-
-CreateButton(TpPage, "Teleportar para Posição Salva", function()
-    local char = LocalPlayer.Character
-    if SavedCFrame and char and char:FindFirstChild("HumanoidRootPart") then
-        char.HumanoidRootPart.CFrame = SavedCFrame
-        Notify("Teleporte", "Movido para a posição salva!")
-    else
-        Notify("Aviso", "Nenhuma posição salva ainda.")
-    end
-end)
-
-CreateButton(TpPage, "Teleportar para Jogador Aleatório", function()
-    local list = {}
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
-            table.insert(list, p)
-        end
-    end
-    if #list > 0 then
-        local target = list[math.random(1, #list)]
-        local myChar = LocalPlayer.Character
-        if myChar and myChar:FindFirstChild("HumanoidRootPart") then
-            myChar.HumanoidRootPart.CFrame = target.Character.HumanoidRootPart.CFrame * CFrame.new(0, 3, 2)
-            Notify("Teleporte", "Foi até: " .. target.DisplayName)
-        end
-    end
-end)
-
-CreateButton(TpPage, "Subir 50 Studs (Teleporte Alto)", function()
-    local char = LocalPlayer.Character
-    if char and char:FindFirstChild("HumanoidRootPart") then
-        char.HumanoidRootPart.CFrame = char.HumanoidRootPart.CFrame + Vector3.new(0, 50, 0)
-    end
-end)
-local ExtraPage, ExtraTabBtn = CreateTab("EXTRAS", 8)
-local AntiAfkActive = false
-
-LocalPlayer.Idled:Connect(function()
-    if AntiAfkActive then
-        VirtualUser:CaptureController()
-        VirtualUser:ClickButton2(Vector2.new())
-    end
-end)
-
-CreateToggle(ExtraPage, "Anti-AFK (Não Cair Parado)", "Evita desconexão após 20 minutos inativo", false, function(val)
-    AntiAfkActive = val
-    Notify("Anti-AFK", val and "Proteção ativada!" or "Proteção desligada.")
-end)
-
-CreateButton(ExtraPage, "Otimizar FPS (Modo Batata)", function()
-    for _, v in ipairs(workspace:GetDescendants()) do
-        if v:IsA("BasePart") then
-            v.Material = Enum.Material.SmoothPlastic
-            v.Reflectance = 0
-        elseif v:IsA("Decal") or v:IsA("Texture") then
-            v.Transparency = 1
-        elseif v:IsA("ParticleEmitter") or v:IsA("Trail") then
-            v.Enabled = false
-        end
-    end
-    Notify("FPS Boost", "Texturas e partículas reduzidas!")
-end)
-
-CreateButton(ExtraPage, "Copiar ID do Jogo (PlaceId)", function()
-    if setclipboard then
-        setclipboard(tostring(game.PlaceId))
-        Notify("Copiado!", "PlaceId copiado!")
-    end
-end)
-
-local ConfigPage, ConfigTabBtn = CreateTab("CONFIG", 9)
-
-CreateDropdown(ConfigPage, "Tema Visual do Painel", {"Azul Cyber (Padrão)", "Roxo Neon", "Vermelho Crimson", "Verde Matrix", "Branco Clean"}, "Azul Cyber (Padrão)", function(theme)
-    if theme == "Azul Cyber (Padrão)" then
-        ApplyTheme(Color3.fromRGB(0, 150, 255), Color3.fromRGB(16, 16, 20), Color3.fromRGB(22, 22, 28), Color3.fromRGB(28, 28, 36))
-    elseif theme == "Roxo Neon" then
-        ApplyTheme(Color3.fromRGB(170, 60, 255), Color3.fromRGB(18, 14, 24), Color3.fromRGB(25, 20, 34), Color3.fromRGB(34, 26, 46))
-    elseif theme == "Vermelho Crimson" then
-        ApplyTheme(Color3.fromRGB(255, 55, 75), Color3.fromRGB(20, 14, 16), Color3.fromRGB(28, 18, 22), Color3.fromRGB(38, 24, 28))
-    elseif theme == "Verde Matrix" then
-        ApplyTheme(Color3.fromRGB(0, 230, 118), Color3.fromRGB(12, 20, 16), Color3.fromRGB(18, 28, 22), Color3.fromRGB(24, 38, 30))
-    elseif theme == "Branco Clean" then
-        ApplyTheme(Color3.fromRGB(0, 120, 215), Color3.fromRGB(235, 235, 240), Color3.fromRGB(220, 220, 228), Color3.fromRGB(205, 205, 215))
-    end
-end)
-
-CreateDropdown(ConfigPage, "Efeito Sonoro dos Cliques", {"Clique Moderno", "Pop Suave", "Sci-Fi Tech", "Botão Mecânico"}, "Clique Moderno", function(snd)
-    if snd == "Clique Moderno" then CurrentSoundId = 452267918
-    elseif snd == "Pop Suave" then CurrentSoundId = 6895079853
-    elseif snd == "Sci-Fi Tech" then CurrentSoundId = 5852470908
-    elseif snd == "Botão Mecânico" then CurrentSoundId = 12221967 end
-    PlaySound(CurrentSoundId, 0.6)
-end)
-
-CreateToggle(ConfigPage, "Sons da Interface", "Ativa ou silencia todos os sons do painel", true, function(val)
-    SoundEnabled = val
-end)
-
-CreateButton(ConfigPage, "Centralizar Painel na Tela", function()
-    TweenService:Create(MainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Back), {Position = UDim2.new(0.5, -240, 0.5, -155)}):Play()
-end)
-
-CreateButton(ConfigPage, "Fechar / Destruir Painel", function()
-    PlaySound(nil, 0.5)
-    pcall(function() RunService:UnbindFromRenderStep("BlackShiftMasterLock") end)
-    TweenService:Create(MainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.In), {Size = UDim2.new(0, 0, 0, 0)}):Play()
-    task.wait(0.26)
-    ScreenGui:Destroy()
-end)
 -- ==========================================
 -- PARTE 12: MOTOR SHIFT LOCK & AIMBOT (CORRIGIDO)
 -- ==========================================
@@ -1782,6 +1574,9 @@ do
         end
     end)
 end
+-- ==========================================
+-- PARTE 18A: ABA RADAR 2D & TELEMETRIA HUD
+-- ==========================================
 do
     local HudPage = CreateTab("RADAR / HUD", 16)
     local RadarEnabled, StatsHudEnabled = false, false
@@ -1820,9 +1615,19 @@ do
     Instance.new("UICorner", InfoHud).CornerRadius = UDim.new(0, 7)
     table.insert(ThemeElements.Accents, InfoHud)
 
-    CreateToggle(HudPage, "Minimapa Radar 2D (Jogadores)", "Mostra a posição dos jogadores ao seu redor", false, function(v) RadarEnabled = v; RadarFrame.Visible = v end)
-    CreateSlider(HudPage, "Alcance do Radar (Studs)", 50, 500, 150, "m", function(v) RadarRange = v end)
-    CreateToggle(HudPage, "Barra HUD (FPS + Velocidade + Altura)", "Exibe telemetria em tempo real no topo", false, function(v) StatsHudEnabled = v; InfoHud.Visible = v end)
+    CreateToggle(HudPage, "Minimapa Radar 2D (Jogadores)", "Mostra a posição dos jogadores ao seu redor", false, function(v)
+        RadarEnabled = v
+        RadarFrame.Visible = v
+    end)
+
+    CreateSlider(HudPage, "Alcance do Radar (Studs)", 50, 500, 150, "m", function(v)
+        RadarRange = v
+    end)
+
+    CreateToggle(HudPage, "Barra HUD (FPS + Velocidade + Altura)", "Exibe telemetria em tempo real no topo", false, function(v)
+        StatsHudEnabled = v
+        InfoHud.Visible = v
+    end)
 
     local RadarDots = {}
     local lastT, fps = tick(), 60
@@ -1867,27 +1672,132 @@ do
             end
         end
     end)
-
+end
+-- ==========================================
+-- PARTE 18B: ABA ANIMAÇÕES (11 ESTILOS + RESTAURAR PADRÃO)
+-- ==========================================
+do
     local AnimPage = CreateTab("ANIMAÇÕES", 17)
-    local function SetAnim(idle, walk, run, jump)
+    local DefaultAnims = nil
+
+    -- Salva os IDs originais do seu avatar antes da primeira troca
+    local function BackupDefaultAnims()
+        if DefaultAnims then return end
         local anim = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Animate")
         if not anim then return end
+        DefaultAnims = {}
         pcall(function()
-            anim.idle.Animation1.AnimationId = "rbxassetid://" .. idle
+            DefaultAnims.idle1 = anim.idle.Animation1.AnimationId
+            DefaultAnims.idle2 = anim.idle.Animation2.AnimationId
+            DefaultAnims.walk = anim.walk.WalkAnim.AnimationId
+            DefaultAnims.run = anim.run.RunAnim.AnimationId
+            DefaultAnims.jump = anim.jump.JumpAnim.AnimationId
+            DefaultAnims.fall = anim.fall.FallAnim.AnimationId
+            DefaultAnims.climb = anim.climb.ClimbAnim.AnimationId
+        end)
+    end
+
+    local function SetAnim(name, idle1, idle2, walk, run, jump, fall, climb)
+        local char = LocalPlayer.Character
+        local anim = char and char:FindFirstChild("Animate")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not anim then
+            Notify("Aviso", "Este jogo bloqueia troca de animações.")
+            return
+        end
+
+        BackupDefaultAnims()
+
+        pcall(function()
+            anim.Disabled = true
+            anim.idle.Animation1.AnimationId = "rbxassetid://" .. idle1
+            anim.idle.Animation2.AnimationId = "rbxassetid://" .. (idle2 or idle1)
             anim.walk.WalkAnim.AnimationId = "rbxassetid://" .. walk
             anim.run.RunAnim.AnimationId = "rbxassetid://" .. run
             anim.jump.JumpAnim.AnimationId = "rbxassetid://" .. jump
+            if fall then anim.fall.FallAnim.AnimationId = "rbxassetid://" .. fall end
+            if climb then anim.climb.ClimbAnim.AnimationId = "rbxassetid://" .. climb end
+            anim.Disabled = false
         end)
-        Notify("Animação", "Estilo aplicado!")
+
+        if hum then
+            hum:ChangeState(Enum.HumanoidStateType.Landed)
+        end
+        Notify("Animação Aplicada", "Estilo: " .. name)
     end
 
-    CreateButton(AnimPage, "Estilo Ninja (Ágil)", function() SetAnim("656117400", "656121766", "656118852", "656117878") end)
-    CreateButton(AnimPage, "Estilo Robô (Mecânico)", function() SetAnim("616088211", "616095330", "616091570", "616090535") end)
-    CreateButton(AnimPage, "Estilo Zumbi (Sombrio)", function() SetAnim("616158929", "616168032", "616163682", "616161997") end)
-    CreateButton(AnimPage, "Estilo Levitação (Flutuando)", function() SetAnim("616006778", "616013216", "616010382", "616008936") end)
-    CreateButton(AnimPage, "Dançar (/e dance)", function() Players:Chat("/e dance") end)
-end
-do
+    -- Botão de Restaurar Animação Original
+    CreateButton(AnimPage, "🔄 Voltar Animação Normal (Padrão)", function()
+        local anim = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Animate")
+        if not anim then return end
+        if DefaultAnims then
+            pcall(function()
+                anim.Disabled = true
+                anim.idle.Animation1.AnimationId = DefaultAnims.idle1
+                anim.idle.Animation2.AnimationId = DefaultAnims.idle2
+                anim.walk.WalkAnim.AnimationId = DefaultAnims.walk
+                anim.run.RunAnim.AnimationId = DefaultAnims.run
+                anim.jump.JumpAnim.AnimationId = DefaultAnims.jump
+                anim.fall.FallAnim.AnimationId = DefaultAnims.fall
+                anim.climb.ClimbAnim.AnimationId = DefaultAnims.climb
+                anim.Disabled = false
+            end)
+            Notify("Restaurado", "Animação original do seu avatar restaurada!")
+        else
+            Notify("Aviso", "Você já está usando a animação normal.")
+        end
+    end)
+
+    -- 11 Pacotes Completos de Animação
+    CreateButton(AnimPage, "Estilo Ninja (Ágil e Inclinado)", function()
+        SetAnim("Ninja", "656117400", "656118341", "656121766", "656118852", "656117878", "656115606", "656114359")
+    end)
+
+    CreateButton(AnimPage, "Estilo Vampiro (Flutuante Sombrio)", function()
+        SetAnim("Vampiro", "1083445855", "1083450166", "1083473930", "1083462077", "1083455352", "1083443587", "1083439238")
+    end)
+
+    CreateButton(AnimPage, "Estilo Levitação (Mago / Voando)", function()
+        SetAnim("Levitação", "616006778", "616008087", "616013216", "616010382", "616008936", "616005863", "616003713")
+    end)
+
+    CreateButton(AnimPage, "Estilo Lobisomem (Fera / Selvagem)", function()
+        SetAnim("Lobisomem", "1083195517", "1083214717", "1083178339", "1083216690", "1083218792", "1083189019", "1083182000")
+    end)
+
+    CreateButton(AnimPage, "Estilo Robô (Mecânico)", function()
+        SetAnim("Robô", "616088211", "616089559", "616095330", "616091570", "616090535", "616087089", "616086039")
+    end)
+
+    CreateButton(AnimPage, "Estilo Zumbi (Morto-Vivo)", function()
+        SetAnim("Zumbi", "616158929", "616160636", "616168032", "616163682", "616161997", "616157476", "616156119")
+    end)
+
+    CreateButton(AnimPage, "Estilo Astronauta (Gravidade Zero)", function()
+        SetAnim("Astronauta", "891621366", "891633237", "891667138", "891636393", "891627522", "891617961", "891609353")
+    end)
+
+    CreateButton(AnimPage, "Estilo Cavaleiro (Postura Real)", function()
+        SetAnim("Cavaleiro", "657595757", "657568135", "657552124", "657564596", "658409194", "657600338", "658360781")
+    end)
+
+    CreateButton(AnimPage, "Estilo Pirata (Aventureiro)", function()
+        SetAnim("Pirata", "750781874", "750782770", "750785693", "750783738", "750782230", "750780242", "750779899")
+    end)
+
+    CreateButton(AnimPage, "Estilo Toy / Boneco Articulado", function()
+        SetAnim("Toy", "782841498", "782845736", "782843345", "782842708", "782847020", "782846423", "782843869")
+    end)
+
+    CreateButton(AnimPage, "Estilo Cartunesco (Exagerado)", function()
+        SetAnim("Cartunesco", "742637544", "742638445", "742640026", "742638842", "742637942", "742637151", "742636889")
+    end)
+
+    -- Emotes Rápidos
+    CreateButton(AnimPage, "Emote: Dançar (/e dance)", function() Players:Chat("/e dance") end)
+    CreateButton(AnimPage, "Emote: Comemorar (/e cheer)", function() Players:Chat("/e cheer") end)
+    CreateButton(AnimPage, "Emote: Rir (/e laugh)", function() Players:Chat("/e laugh") end)
+enddo
     local WpPage = CreateTab("WAYPOINTS", 18)
     local Slots, Beacons = {nil, nil, nil, nil, nil}, {}
 
