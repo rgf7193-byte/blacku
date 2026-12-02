@@ -1,0 +1,1833 @@
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
+local VirtualUser = game:GetService("VirtualUser")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+if CoreGui:FindFirstChild("BlackShiftUI") then
+    CoreGui:FindFirstChild("BlackShiftUI"):Destroy()
+end
+
+local CurrentTheme = {
+    Primary = Color3.fromRGB(0, 150, 255),
+    Bg = Color3.fromRGB(16, 16, 20),
+    Top = Color3.fromRGB(22, 22, 28),
+    Element = Color3.fromRGB(28, 28, 36)
+}
+local CurrentSoundId = 452267918
+local SoundEnabled = true
+local panelVisible = true
+
+local ShiftStates = {
+    NormalShift = false,
+    JumpShift = false,
+    AutoCenter = false,
+    RotSmooth = 0.35,
+    CamSmooth = 0.25,
+    OffsetMode = "Direita (Padrão)",
+    CamOffset = Vector3.new(1.75, 0, 0)
+}
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "BlackShiftUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+pcall(function() ScreenGui.Parent = gethui and gethui() or CoreGui end)
+
+local function PlaySound(customId, volume)
+    if not SoundEnabled then return end
+    local sound = Instance.new("Sound")
+    sound.SoundId = "rbxassetid://" .. tostring(customId or CurrentSoundId)
+    sound.Volume = volume or 0.5
+    sound.Parent = ScreenGui
+    sound:Play()
+    sound.Ended:Connect(function() sound:Destroy() end)
+end
+
+local ThemeElements = {
+    Strokes = {},
+    Accents = {},
+    Backgrounds = {},
+    ElementBoxes = {}
+}
+
+local function ApplyTheme(primaryColor, bgColor, topColor, elemColor)
+    CurrentTheme.Primary = primaryColor
+    CurrentTheme.Bg = bgColor
+    CurrentTheme.Top = topColor
+    CurrentTheme.Element = elemColor
+
+    for _, obj in ipairs(ThemeElements.Strokes) do
+        if obj and obj.Parent then
+            TweenService:Create(obj, TweenInfo.new(0.3), {Color = primaryColor}):Play()
+        end
+    end
+    for _, obj in ipairs(ThemeElements.Accents) do
+        if obj and obj.Parent then
+            if obj:IsA("TextLabel") or obj:IsA("TextButton") then
+                TweenService:Create(obj, TweenInfo.new(0.3), {TextColor3 = primaryColor}):Play()
+            else
+                TweenService:Create(obj, TweenInfo.new(0.3), {BackgroundColor3 = primaryColor}):Play()
+            end
+        end
+    end
+    for _, obj in ipairs(ThemeElements.Backgrounds) do
+        if obj and obj.Parent then
+            TweenService:Create(obj, TweenInfo.new(0.3), {BackgroundColor3 = bgColor}):Play()
+        end
+    end
+    for _, obj in ipairs(ThemeElements.ElementBoxes) do
+        if obj and obj.Parent then
+            TweenService:Create(obj, TweenInfo.new(0.3), {BackgroundColor3 = elemColor}):Play()
+        end
+    end
+end
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 480, 0, 310)
+MainFrame.Position = UDim2.new(0.5, -240, 0.5, -155)
+MainFrame.BackgroundColor3 = CurrentTheme.Bg
+MainFrame.BorderSizePixel = 0
+MainFrame.ClipsDescendants = true
+MainFrame.Parent = ScreenGui
+table.insert(ThemeElements.Backgrounds, MainFrame)
+
+local MainCorner = Instance.new("UICorner", MainFrame)
+MainCorner.CornerRadius = UDim.new(0, 10)
+
+local MainStroke = Instance.new("UIStroke", MainFrame)
+MainStroke.Color = Color3.fromRGB(45, 45, 55)
+MainStroke.Thickness = 1.5
+
+local TopBar = Instance.new("Frame", MainFrame)
+TopBar.Size = UDim2.new(1, 0, 0, 42)
+TopBar.BackgroundColor3 = CurrentTheme.Top
+TopBar.BorderSizePixel = 0
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
+
+local TopFix = Instance.new("Frame", TopBar)
+TopFix.Size = UDim2.new(1, 0, 0, 10)
+TopFix.Position = UDim2.new(0, 0, 1, -10)
+TopFix.BackgroundColor3 = CurrentTheme.Top
+TopFix.BorderSizePixel = 0
+
+local TitleLabel = Instance.new("TextLabel", TopBar)
+TitleLabel.Size = UDim2.new(0, 240, 1, 0)
+TitleLabel.Position = UDim2.new(0, 15, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "BLACK SHIFT // MASTER"
+TitleLabel.Font = Enum.Font.GothamBlack
+TitleLabel.TextSize = 17
+TitleLabel.TextColor3 = CurrentTheme.Primary
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+table.insert(ThemeElements.Accents, TitleLabel)
+
+local MinBtn = Instance.new("TextButton", TopBar)
+MinBtn.Size = UDim2.new(0, 30, 0, 30)
+MinBtn.Position = UDim2.new(1, -38, 0.5, -15)
+MinBtn.BackgroundColor3 = CurrentTheme.Element
+MinBtn.Text = "-"
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 20
+MinBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+
+local GhostFrame = Instance.new("Frame", ScreenGui)
+GhostFrame.BackgroundTransparency = 1
+GhostFrame.Visible = false
+GhostFrame.ZIndex = 20
+Instance.new("UICorner", GhostFrame).CornerRadius = UDim.new(0, 10)
+
+local GhostStroke = Instance.new("UIStroke", GhostFrame)
+GhostStroke.Color = CurrentTheme.Primary
+GhostStroke.Thickness = 2.5
+table.insert(ThemeElements.Strokes, GhostStroke)
+
+local dragging, dragInput, mousePos, framePos
+TopBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        mousePos = input.Position
+        framePos = MainFrame.Position
+        GhostFrame.Size = MainFrame.Size
+        GhostFrame.Position = MainFrame.Position
+        GhostFrame.Visible = true
+        PlaySound(6895079853, 0.3)
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+                GhostFrame.Visible = false
+                TweenService:Create(MainFrame, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = GhostFrame.Position}):Play()
+                PlaySound(6895079853, 0.4)
+            end
+        end)
+    end
+end)
+
+TopBar.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - mousePos
+        GhostFrame.Position = UDim2.new(framePos.X.Scale, framePos.X.Offset + delta.X, framePos.Y.Scale, framePos.Y.Offset + delta.Y)
+    end
+end)
+
+local minimized = false
+local normalSize = UDim2.new(0, 480, 0, 310)
+local minSize = UDim2.new(0, 480, 0, 42)
+
+MinBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    PlaySound(nil, 0.5)
+    MinBtn.Text = minimized and "+" or "-"
+    TweenService:Create(MainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Size = minimized and minSize or normalSize}):Play()
+end)
+local SideBar = Instance.new("ScrollingFrame", MainFrame)
+SideBar.Size = UDim2.new(0, 115, 1, -52)
+SideBar.Position = UDim2.new(0, 8, 0, 47)
+SideBar.BackgroundColor3 = CurrentTheme.Top
+SideBar.BorderSizePixel = 0
+SideBar.ScrollBarThickness = 2
+SideBar.ScrollBarImageColor3 = CurrentTheme.Primary
+SideBar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+SideBar.CanvasSize = UDim2.new(0, 0, 0, 0)
+Instance.new("UICorner", SideBar).CornerRadius = UDim.new(0, 8)
+
+local SideLayout = Instance.new("UIListLayout", SideBar)
+SideLayout.Padding = UDim.new(0, 6)
+SideLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+SideLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+local SidePadding = Instance.new("UIPadding", SideBar)
+SidePadding.PaddingTop = UDim.new(0, 8)
+SidePadding.PaddingBottom = UDim.new(0, 8)
+
+local PagesContainer = Instance.new("Frame", MainFrame)
+PagesContainer.Size = UDim2.new(1, -138, 1, -52)
+PagesContainer.Position = UDim2.new(0, 130, 0, 47)
+PagesContainer.BackgroundTransparency = 1
+
+local Tabs = {}
+local function CreateTab(name, order)
+    local TabBtn = Instance.new("TextButton", SideBar)
+    TabBtn.Size = UDim2.new(1, -14, 0, 34)
+    TabBtn.BackgroundColor3 = CurrentTheme.Element
+    TabBtn.Text = name
+    TabBtn.Font = Enum.Font.GothamBold
+    TabBtn.TextSize = 11
+    TabBtn.TextColor3 = Color3.fromRGB(180, 180, 190)
+    TabBtn.LayoutOrder = order
+    Instance.new("UICorner", TabBtn).CornerRadius = UDim.new(0, 6)
+
+    local Page = Instance.new("ScrollingFrame", PagesContainer)
+    Page.Size = UDim2.new(1, 0, 1, 0)
+    Page.BackgroundTransparency = 1
+    Page.BorderSizePixel = 0
+    Page.ScrollBarThickness = 3
+    Page.ScrollBarImageColor3 = CurrentTheme.Primary
+    Page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    Page.CanvasSize = UDim2.new(0, 0, 0, 0)
+    Page.Visible = false
+
+    local PageLayout = Instance.new("UIListLayout", Page)
+    PageLayout.Padding = UDim.new(0, 8)
+    PageLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local PagePad = Instance.new("UIPadding", Page)
+    PagePad.PaddingRight = UDim.new(0, 6)
+    PagePad.PaddingBottom = UDim.new(0, 6)
+
+    table.insert(Tabs, {Btn = TabBtn, Page = Page})
+
+    TabBtn.MouseButton1Click:Connect(function()
+        PlaySound(nil, 0.4)
+        for _, t in ipairs(Tabs) do
+            t.Page.Visible = false
+            TweenService:Create(t.Btn, TweenInfo.new(0.2), {BackgroundColor3 = CurrentTheme.Element, TextColor3 = Color3.fromRGB(180, 180, 190)}):Play()
+        end
+        Page.Visible = true
+        TweenService:Create(TabBtn, TweenInfo.new(0.2), {BackgroundColor3 = CurrentTheme.Primary, TextColor3 = Color3.fromRGB(255, 255, 255)}):Play()
+    end)
+
+    return Page, TabBtn
+end
+
+local function CreateToggle(parent, title, desc, defaultState, callback)
+    local state = defaultState or false
+    local Holder = Instance.new("Frame", parent)
+    Holder.Size = UDim2.new(1, 0, 0, 48)
+    Holder.BackgroundColor3 = CurrentTheme.Element
+    Instance.new("UICorner", Holder).CornerRadius = UDim.new(0, 8)
+    table.insert(ThemeElements.ElementBoxes, Holder)
+
+    local Title = Instance.new("TextLabel", Holder)
+    Title.Size = UDim2.new(1, -65, 0, 20)
+    Title.Position = UDim2.new(0, 12, 0, 6)
+    Title.BackgroundTransparency = 1
+    Title.Text = title
+    Title.Font = Enum.Font.GothamBold
+    Title.TextSize = 13
+    Title.TextColor3 = Color3.fromRGB(240, 240, 245)
+    Title.TextXAlignment = Enum.TextXAlignment.Left
+
+    local Desc = Instance.new("TextLabel", Holder)
+    Desc.Size = UDim2.new(1, -65, 0, 16)
+    Desc.Position = UDim2.new(0, 12, 0, 26)
+    Desc.BackgroundTransparency = 1
+    Desc.Text = desc
+    Desc.Font = Enum.Font.Gotham
+    Desc.TextSize = 11
+    Desc.TextColor3 = Color3.fromRGB(150, 150, 165)
+    Desc.TextXAlignment = Enum.TextXAlignment.Left
+
+    local SwitchBg = Instance.new("TextButton", Holder)
+    SwitchBg.Size = UDim2.new(0, 42, 0, 22)
+    SwitchBg.Position = UDim2.new(1, -52, 0.5, -11)
+    SwitchBg.BackgroundColor3 = state and CurrentTheme.Primary or Color3.fromRGB(45, 45, 55)
+    SwitchBg.Text = ""
+    Instance.new("UICorner", SwitchBg).CornerRadius = UDim.new(1, 0)
+
+    local Knob = Instance.new("Frame", SwitchBg)
+    Knob.Size = UDim2.new(0, 16, 0, 16)
+    Knob.Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+    Knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    Instance.new("UICorner", Knob).CornerRadius = UDim.new(1, 0)
+
+    local function UpdateVisual()
+        TweenService:Create(SwitchBg, TweenInfo.new(0.2), {BackgroundColor3 = state and CurrentTheme.Primary or Color3.fromRGB(45, 45, 55)}):Play()
+        TweenService:Create(Knob, TweenInfo.new(0.2, Enum.EasingStyle.Back), {Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)}):Play()
+    end
+
+    SwitchBg.MouseButton1Click:Connect(function()
+        state = not state
+        PlaySound(nil, 0.4)
+        UpdateVisual()
+        if callback then callback(state) end
+    end)
+
+    return {
+        Set = function(val)
+            state = val
+            UpdateVisual()
+            if callback then callback(state) end
+        end
+    }
+end
+local function CreateDropdown(parent, title, options, defaultOption, callback)
+    local isOpen = false
+    local selected = defaultOption or options[1]
+
+    local Container = Instance.new("Frame", parent)
+    Container.Size = UDim2.new(1, 0, 0, 42)
+    Container.BackgroundColor3 = CurrentTheme.Element
+    Container.ClipsDescendants = true
+    Instance.new("UICorner", Container).CornerRadius = UDim.new(0, 8)
+    table.insert(ThemeElements.ElementBoxes, Container)
+
+    local HeaderBtn = Instance.new("TextButton", Container)
+    HeaderBtn.Size = UDim2.new(1, 0, 0, 42)
+    HeaderBtn.BackgroundTransparency = 1
+    HeaderBtn.Text = ""
+
+    local Title = Instance.new("TextLabel", HeaderBtn)
+    Title.Size = UDim2.new(0.55, 0, 1, 0)
+    Title.Position = UDim2.new(0, 12, 0, 0)
+    Title.BackgroundTransparency = 1
+    Title.Text = title
+    Title.Font = Enum.Font.GothamBold
+    Title.TextSize = 13
+    Title.TextColor3 = Color3.fromRGB(240, 240, 245)
+    Title.TextXAlignment = Enum.TextXAlignment.Left
+
+    local SelectedLabel = Instance.new("TextLabel", HeaderBtn)
+    SelectedLabel.Size = UDim2.new(0.4, -24, 1, 0)
+    SelectedLabel.Position = UDim2.new(0.55, 0, 0, 0)
+    SelectedLabel.BackgroundTransparency = 1
+    SelectedLabel.Text = selected
+    SelectedLabel.Font = Enum.Font.GothamMedium
+    SelectedLabel.TextSize = 12
+    SelectedLabel.TextColor3 = CurrentTheme.Primary
+    SelectedLabel.TextXAlignment = Enum.TextXAlignment.Right
+    table.insert(ThemeElements.Accents, SelectedLabel)
+
+    local Arrow = Instance.new("TextLabel", HeaderBtn)
+    Arrow.Size = UDim2.new(0, 20, 1, 0)
+    Arrow.Position = UDim2.new(1, -24, 0, 0)
+    Arrow.BackgroundTransparency = 1
+    Arrow.Text = "▼"
+    Arrow.Font = Enum.Font.GothamBold
+    Arrow.TextSize = 11
+    Arrow.TextColor3 = Color3.fromRGB(180, 180, 190)
+
+    local OptionsHolder = Instance.new("Frame", Container)
+    OptionsHolder.Size = UDim2.new(1, -16, 0, #options * 30)
+    OptionsHolder.Position = UDim2.new(0, 8, 0, 42)
+    OptionsHolder.BackgroundTransparency = 1
+
+    local OptLayout = Instance.new("UIListLayout", OptionsHolder)
+    OptLayout.Padding = UDim.new(0, 4)
+
+    for _, opt in ipairs(options) do
+        local OptBtn = Instance.new("TextButton", OptionsHolder)
+        OptBtn.Size = UDim2.new(1, 0, 0, 26)
+        OptBtn.BackgroundColor3 = Color3.fromRGB(36, 36, 46)
+        OptBtn.Text = opt
+        OptBtn.Font = Enum.Font.GothamMedium
+        OptBtn.TextSize = 12
+        OptBtn.TextColor3 = Color3.fromRGB(220, 220, 230)
+        Instance.new("UICorner", OptBtn).CornerRadius = UDim.new(0, 6)
+
+        OptBtn.MouseButton1Click:Connect(function()
+            selected = opt
+            SelectedLabel.Text = opt
+            isOpen = false
+            PlaySound(nil, 0.5)
+            TweenService:Create(Arrow, TweenInfo.new(0.2), {Rotation = 0}):Play()
+            TweenService:Create(Container, TweenInfo.new(0.25, Enum.EasingStyle.Quart), {Size = UDim2.new(1, 0, 0, 42)}):Play()
+            if callback then callback(opt) end
+        end)
+    end
+
+    HeaderBtn.MouseButton1Click:Connect(function()
+        isOpen = not isOpen
+        PlaySound(6895079853, 0.35)
+        local targetHeight = isOpen and (48 + (#options * 30)) or 42
+        TweenService:Create(Arrow, TweenInfo.new(0.2), {Rotation = isOpen and 180 or 0}):Play()
+        TweenService:Create(Container, TweenInfo.new(0.25, Enum.EasingStyle.Quart), {Size = UDim2.new(1, 0, 0, targetHeight)}):Play()
+    end)
+end
+
+local function CreateButton(parent, title, callback)
+    local Btn = Instance.new("TextButton", parent)
+    Btn.Size = UDim2.new(1, 0, 0, 38)
+    Btn.BackgroundColor3 = CurrentTheme.Element
+    Btn.Text = title
+    Btn.Font = Enum.Font.GothamBold
+    Btn.TextSize = 13
+    Btn.TextColor3 = Color3.fromRGB(240, 240, 245)
+    Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 8)
+    table.insert(ThemeElements.ElementBoxes, Btn)
+
+    Btn.MouseButton1Click:Connect(function()
+        PlaySound(nil, 0.5)
+        local orig = Btn.BackgroundColor3
+        TweenService:Create(Btn, TweenInfo.new(0.1), {BackgroundColor3 = CurrentTheme.Primary}):Play()
+        task.wait(0.12)
+        TweenService:Create(Btn, TweenInfo.new(0.2), {BackgroundColor3 = orig}):Play()
+        if callback then callback() end
+    end)
+end
+
+local function CreateSlider(parent, title, minVal, maxVal, defaultVal, suffix, callback)
+    local currentVal = defaultVal or minVal
+    local SliderBox = Instance.new("Frame", parent)
+    SliderBox.Size = UDim2.new(1, 0, 0, 52)
+    SliderBox.BackgroundColor3 = CurrentTheme.Element
+    Instance.new("UICorner", SliderBox).CornerRadius = UDim.new(0, 8)
+    table.insert(ThemeElements.ElementBoxes, SliderBox)
+
+    local Title = Instance.new("TextLabel", SliderBox)
+    Title.Size = UDim2.new(0.7, 0, 0, 22)
+    Title.Position = UDim2.new(0, 12, 0, 4)
+    Title.BackgroundTransparency = 1
+    Title.Text = title
+    Title.Font = Enum.Font.GothamBold
+    Title.TextSize = 13
+    Title.TextColor3 = Color3.fromRGB(240, 240, 245)
+    Title.TextXAlignment = Enum.TextXAlignment.Left
+
+    local ValLabel = Instance.new("TextLabel", SliderBox)
+    ValLabel.Size = UDim2.new(0.3, -12, 0, 22)
+    ValLabel.Position = UDim2.new(0.7, 0, 0, 4)
+    ValLabel.BackgroundTransparency = 1
+    ValLabel.Text = tostring(currentVal) .. (suffix or "")
+    ValLabel.Font = Enum.Font.GothamBold
+    ValLabel.TextSize = 12
+    ValLabel.TextColor3 = CurrentTheme.Primary
+    ValLabel.TextXAlignment = Enum.TextXAlignment.Right
+    table.insert(ThemeElements.Accents, ValLabel)
+
+    local Track = Instance.new("TextButton", SliderBox)
+    Track.Size = UDim2.new(1, -24, 0, 8)
+    Track.Position = UDim2.new(0, 12, 0, 34)
+    Track.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+    Track.Text = ""
+    Track.AutoButtonColor = false
+    Instance.new("UICorner", Track).CornerRadius = UDim.new(1, 0)
+
+    local Fill = Instance.new("Frame", Track)
+    Fill.Size = UDim2.new((currentVal - minVal) / (maxVal - minVal), 0, 1, 0)
+    Fill.BackgroundColor3 = CurrentTheme.Primary
+    Instance.new("UICorner", Fill).CornerRadius = UDim.new(1, 0)
+    table.insert(ThemeElements.Accents, Fill)
+
+    local sliding = false
+    local function UpdateSlider(input)
+        local pos = math.clamp((input.Position.X - Track.AbsolutePosition.X) / Track.AbsoluteSize.X, 0, 1)
+        currentVal = math.floor(minVal + (maxVal - minVal) * pos)
+        ValLabel.Text = tostring(currentVal) .. (suffix or "")
+        TweenService:Create(Fill, TweenInfo.new(0.08), {Size = UDim2.new(pos, 0, 1, 0)}):Play()
+        if callback then callback(currentVal) end
+    end
+
+    Track.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            sliding = true
+            UpdateSlider(input)
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            UpdateSlider(input)
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            sliding = false
+        end
+    end)
+end
+
+local NotifHolder = Instance.new("Frame", ScreenGui)
+NotifHolder.Size = UDim2.new(0, 240, 1, -20)
+NotifHolder.Position = UDim2.new(1, -250, 0, 10)
+NotifHolder.BackgroundTransparency = 1
+NotifHolder.ZIndex = 30
+
+local NotifLayout = Instance.new("UIListLayout", NotifHolder)
+NotifLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+NotifLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+NotifLayout.Padding = UDim.new(0, 6)
+
+local function Notify(title, text)
+    PlaySound(6895079853, 0.35)
+    local Card = Instance.new("Frame", NotifHolder)
+    Card.Size = UDim2.new(0, 0, 0, 54)
+    Card.BackgroundColor3 = CurrentTheme.Top
+    Card.ClipsDescendants = true
+    Instance.new("UICorner", Card).CornerRadius = UDim.new(0, 8)
+
+    local Stroke = Instance.new("UIStroke", Card)
+    Stroke.Color = CurrentTheme.Primary
+    Stroke.Thickness = 1.5
+
+    local T1 = Instance.new("TextLabel", Card)
+    T1.Size = UDim2.new(1, -16, 0, 20)
+    T1.Position = UDim2.new(0, 10, 0, 6)
+    T1.BackgroundTransparency = 1
+    T1.Text = title
+    T1.Font = Enum.Font.GothamBold
+    T1.TextSize = 13
+    T1.TextColor3 = CurrentTheme.Primary
+    T1.TextXAlignment = Enum.TextXAlignment.Left
+
+    local T2 = Instance.new("TextLabel", Card)
+    T2.Size = UDim2.new(1, -16, 0, 20)
+    T2.Position = UDim2.new(0, 10, 0, 26)
+    T2.BackgroundTransparency = 1
+    T2.Text = text
+    T2.Font = Enum.Font.Gotham
+    T2.TextSize = 11
+    T2.TextColor3 = Color3.fromRGB(220, 220, 230)
+    T2.TextXAlignment = Enum.TextXAlignment.Left
+
+    TweenService:Create(Card, TweenInfo.new(0.3, Enum.EasingStyle.Back), {Size = UDim2.new(1, 0, 0, 54)}):Play()
+    task.delay(2.8, function()
+        if Card and Card.Parent then
+            local out = TweenService:Create(Card, TweenInfo.new(0.25, Enum.EasingStyle.Quart), {Size = UDim2.new(0, 0, 0, 54)})
+            out:Play()
+            out.Completed:Wait()
+            Card:Destroy()
+        end
+    end)
+end
+local ShiftPage, ShiftTabBtn = CreateTab("SHIFT", 1)
+
+local NormalShiftToggle = CreateToggle(ShiftPage, "Shift Lock Permanente", "Trava a câmera no ombro do personagem", false, function(val)
+    ShiftStates.NormalShift = val
+end)
+
+CreateToggle(ShiftPage, "Shift Lock ao Pular", "Ativa automaticamente no ar e desativa no chão", false, function(val)
+    ShiftStates.JumpShift = val
+end)
+
+CreateToggle(ShiftPage, "Auto-Alinhar Personagem", "Gira o corpo junto com a direção da câmera", false, function(val)
+    ShiftStates.AutoCenter = val
+end)
+
+CreateSlider(ShiftPage, "Suavização do Giro (Corpo)", 1, 10, 4, "x", function(val)
+    ShiftStates.RotSmooth = val / 10
+end)
+
+CreateSlider(ShiftPage, "Suavização da Câmera (Ombro)", 1, 10, 3, "x", function(val)
+    ShiftStates.CamSmooth = val / 10
+end)
+
+CreateDropdown(ShiftPage, "Posição da Câmera", {"Direita (Padrão)", "Esquerda (Invertido)", "Centro (Foco)", "Distante (PvP)"}, "Direita (Padrão)", function(choice)
+    ShiftStates.OffsetMode = choice
+    if choice == "Direita (Padrão)" then ShiftStates.CamOffset = Vector3.new(1.75, 0, 0)
+    elseif choice == "Esquerda (Invertido)" then ShiftStates.CamOffset = Vector3.new(-1.75, 0, 0)
+    elseif choice == "Centro (Foco)" then ShiftStates.CamOffset = Vector3.new(0, 0.5, 0)
+    elseif choice == "Distante (PvP)" then ShiftStates.CamOffset = Vector3.new(2.2, 0.4, 1.5) end
+end)
+
+CreateButton(ShiftPage, "Resetar Câmera Padrão", function()
+    NormalShiftToggle.Set(false)
+    ShiftStates.JumpShift = false
+    ShiftStates.AutoCenter = false
+    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+        LocalPlayer.Character.Humanoid.CameraOffset = Vector3.new(0, 0, 0)
+        LocalPlayer.Character.Humanoid.AutoRotate = true
+    end
+    UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+    Notify("Shift Lock", "Câmera restaurada.")
+end)
+local CombatPage, CombatTabBtn = CreateTab("COMBATE", 2)
+
+local CombatSettings = {
+    Aimbot = false,
+    AimPart = "Head",
+    Smoothness = 0.25,
+    TeamCheck = true,
+    ShowFov = false,
+    FovRadius = 120,
+    HitboxActive = false,
+    HitboxSize = 6,
+    NameEsp = false
+}
+
+local FovCircle = Instance.new("Frame", ScreenGui)
+FovCircle.Size = UDim2.new(0, CombatSettings.FovRadius * 2, 0, CombatSettings.FovRadius * 2)
+FovCircle.Position = UDim2.new(0.5, -CombatSettings.FovRadius, 0.5, -CombatSettings.FovRadius)
+FovCircle.BackgroundTransparency = 1
+FovCircle.Visible = false
+FovCircle.ZIndex = 5
+Instance.new("UICorner", FovCircle).CornerRadius = UDim.new(1, 0)
+
+local FovStroke = Instance.new("UIStroke", FovCircle)
+FovStroke.Color = CurrentTheme.Primary
+FovStroke.Thickness = 1.5
+table.insert(ThemeElements.Strokes, FovStroke)
+
+CreateToggle(CombatPage, "Aimbot (Travar Câmera)", "Puxa a mira suavemente para o inimigo próximo", false, function(val)
+    CombatSettings.Aimbot = val
+    Notify("Aimbot", val and "Mira assistida ativada!" or "Desativado.")
+end)
+
+CreateDropdown(CombatPage, "Alvo do Aimbot", {"Head (Cabeça)", "Torso (Peito)"}, "Head (Cabeça)", function(choice)
+    CombatSettings.AimPart = (choice == "Head (Cabeça)") and "Head" or "HumanoidRootPart"
+end)
+
+CreateSlider(CombatPage, "Suavidade do Aimbot", 1, 10, 3, "x", function(val)
+    CombatSettings.Smoothness = val / 10
+end)
+
+CreateToggle(CombatPage, "Mostrar Círculo de FOV", "Exibe o raio de alcance do Aimbot na tela", false, function(val)
+    CombatSettings.ShowFov = val
+    FovCircle.Visible = val
+end)
+
+CreateSlider(CombatPage, "Tamanho do Círculo FOV", 50, 300, 120, "px", function(val)
+    CombatSettings.FovRadius = val
+    FovCircle.Size = UDim2.new(0, val * 2, 0, val * 2)
+    FovCircle.Position = UDim2.new(0.5, -val, 0.5, -val)
+end)
+
+CreateToggle(CombatPage, "Ignorar Mesmo Time", "Não mira nem aumenta hitbox de aliados", true, function(val)
+    CombatSettings.TeamCheck = val
+end)
+
+CreateToggle(CombatPage, "Hitbox Expander (Aumentar)", "Aumenta a área de acerto dos inimigos", false, function(val)
+    CombatSettings.HitboxActive = val
+    Notify("Hitbox", val and "Hitbox expandida!" or "Hitbox restaurada.")
+    if not val then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+                local hrp = plr.Character.HumanoidRootPart
+                hrp.Size = Vector3.new(2, 2, 1)
+                hrp.Transparency = 1
+                hrp.CanCollide = false
+            end
+        end
+    end
+end)
+
+CreateSlider(CombatPage, "Tamanho da Hitbox", 2, 25, 6, " studs", function(val)
+    CombatSettings.HitboxSize = val
+end)
+
+CreateToggle(CombatPage, "ESP Nome + Vida (Tag)", "Mostra o nome e a vida acima da cabeça", false, function(val)
+    CombatSettings.NameEsp = val
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("Head") then
+            local old = plr.Character.Head:FindFirstChild("BlackShiftTag")
+            if not val and old then old:Destroy() end
+        end
+    end
+end)
+local MovePage, MoveTabBtn = CreateTab("MOVER", 3)
+
+local MoveSettings = {
+    CustomSpeed = 16,
+    CustomJump = 50,
+    InfiniteJump = false,
+    LowGravity = false
+}
+
+CreateSlider(MovePage, "Velocidade de Caminhada", 16, 150, 16, " WS", function(val)
+    MoveSettings.CustomSpeed = val
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChildOfClass("Humanoid") then
+        char:FindFirstChildOfClass("Humanoid").WalkSpeed = val
+    end
+end)
+
+CreateSlider(MovePage, "Força do Pulo", 50, 250, 50, " JP", function(val)
+    MoveSettings.CustomJump = val
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChildOfClass("Humanoid") then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        hum.UseJumpPower = true
+        hum.JumpPower = val
+    end
+end)
+
+CreateToggle(MovePage, "Pulo Infinito (Air Jump)", "Permite pular novamente enquanto está no ar", false, function(val)
+    MoveSettings.InfiniteJump = val
+end)
+
+CreateToggle(MovePage, "Gravidade Lunar (Baixa)", "Deixa os saltos mais leves e demorados", false, function(val)
+    MoveSettings.LowGravity = val
+    workspace.Gravity = val and 65 or 196.2
+end)
+
+CreateButton(MovePage, "Resetar Velocidade e Pulo", function()
+    MoveSettings.CustomSpeed = 16
+    MoveSettings.CustomJump = 50
+    workspace.Gravity = 196.2
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChildOfClass("Humanoid") then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        hum.WalkSpeed = 16
+        hum.JumpPower = 50
+    end
+    Notify("Movimento", "Velocidade e pulo restaurados.")
+end)
+
+UserInputService.JumpRequest:Connect(function()
+    if MoveSettings.InfiniteJump and LocalPlayer.Character then
+        local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end)
+local CamPage, CamTabBtn = CreateTab("CÂMERA", 4)
+
+local CamSettings = {
+    TargetFOV = 70,
+    DynamicFOV = false
+}
+
+CreateSlider(CamPage, "Campo de Visão (FOV)", 50, 120, 70, "°", function(val)
+    CamSettings.TargetFOV = val
+    Camera.FieldOfView = val
+end)
+
+CreateToggle(CamPage, "FOV Dinâmico ao Correr", "Aumenta a visão quando o personagem corre", false, function(val)
+    CamSettings.DynamicFOV = val
+end)
+
+CreateToggle(CamPage, "Zoom Infinito Desbloqueado", "Permite afastar a câmera sem limites", false, function(val)
+    LocalPlayer.CameraMaxZoomDistance = val and 1000 or 128
+end)
+
+local CrosshairGui = Instance.new("Frame", ScreenGui)
+CrosshairGui.Size = UDim2.new(0, 14, 0, 14)
+CrosshairGui.Position = UDim2.new(0.5, -7, 0.5, -7)
+CrosshairGui.BackgroundTransparency = 1
+CrosshairGui.Visible = false
+
+local CH_H = Instance.new("Frame", CrosshairGui)
+CH_H.Size = UDim2.new(1, 0, 0, 2)
+CH_H.Position = UDim2.new(0, 0, 0.5, -1)
+CH_H.BackgroundColor3 = CurrentTheme.Primary
+CH_H.BorderSizePixel = 0
+
+local CH_V = Instance.new("Frame", CrosshairGui)
+CH_V.Size = UDim2.new(0, 2, 1, 0)
+CH_V.Position = UDim2.new(0.5, -1, 0, 0)
+CH_V.BackgroundColor3 = CurrentTheme.Primary
+CH_V.BorderSizePixel = 0
+
+CreateToggle(CamPage, "Mira Central (Crosshair)", "Exibe uma mira fixa no centro da tela", false, function(val)
+    CrosshairGui.Visible = val
+end)
+
+CreateDropdown(CamPage, "Cor da Mira Central", {"Azul Tema", "Branco Puro", "Verde Neon", "Vermelho"}, "Azul Tema", function(col)
+    local c = CurrentTheme.Primary
+    if col == "Branco Puro" then c = Color3.fromRGB(255, 255, 255)
+    elseif col == "Verde Neon" then c = Color3.fromRGB(0, 255, 100)
+    elseif col == "Vermelho" then c = Color3.fromRGB(255, 50, 50) end
+    CH_H.BackgroundColor3 = c
+    CH_V.BackgroundColor3 = c
+end)
+local PlayerPage, PlayerTabBtn = CreateTab("JOGADOR", 5)
+
+local PlayerStates = {
+    EspHighlight = false,
+    SpinBot = false,
+    SpinSpeed = 20,
+    NoClip = false
+}
+
+CreateToggle(PlayerPage, "Highlight ESP (Contorno)", "Destaca todos os jogadores através das paredes", false, function(val)
+    PlayerStates.EspHighlight = val
+    Notify("Highlight ESP", val and "Ativado com sucesso!" or "Desativado.")
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local old = plr.Character:FindFirstChild("BlackShiftESP")
+            if val and not old then
+                local hl = Instance.new("Highlight", plr.Character)
+                hl.Name = "BlackShiftESP"
+                hl.FillColor = CurrentTheme.Primary
+                hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+                hl.FillTransparency = 0.5
+            elseif not val and old then old:Destroy() end
+        end
+    end
+end)
+
+CreateToggle(PlayerPage, "Atravessar Paredes (NoClip)", "Desativa colisões do personagem para passar objetos", false, function(val)
+    PlayerStates.NoClip = val
+    Notify("NoClip", val and "Colisões desativadas!" or "Colisões restauradas.")
+end)
+
+CreateToggle(PlayerPage, "Modo Giro (SpinBot)", "Faz o personagem girar continuamente", false, function(val)
+    PlayerStates.SpinBot = val
+end)
+
+CreateSlider(PlayerPage, "Velocidade do Giro", 5, 100, 20, "x", function(val)
+    PlayerStates.SpinSpeed = val
+end)
+
+CreateButton(PlayerPage, "Resetar Personagem (Respawn)", function()
+    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
+        LocalPlayer.Character:FindFirstChildOfClass("Humanoid").Health = 0
+        Notify("Personagem", "Reiniciando personagem...")
+    end
+end)
+local VisualPage, VisualTabBtn = CreateTab("VISUAIS", 6)
+
+CreateToggle(VisualPage, "Visão Noturna (FullBright)", "Ilumina mapas escuros removendo sombras", false, function(val)
+    if val then
+        Lighting.Brightness = 2
+        Lighting.ClockTime = 14
+        Lighting.GlobalShadows = false
+    else
+        Lighting.Brightness = 1
+        Lighting.GlobalShadows = true
+    end
+end)
+
+CreateToggle(VisualPage, "Remover Neblina (No Fog)", "Limpa a neblina para enxergar longe", false, function(val)
+    if val then Lighting.FogEnd = 100000 end
+end)
+
+CreateToggle(VisualPage, "Rastro Neon no Personagem", "Cria um rastro luminoso ao se movimentar", false, function(val)
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("HumanoidRootPart") then
+        local hrp = char.HumanoidRootPart
+        local existing = hrp:FindFirstChild("BlackShiftTrail")
+        if val and not existing then
+            local a0 = Instance.new("Attachment", hrp)
+            a0.Position = Vector3.new(0, 1, 0)
+            local a1 = Instance.new("Attachment", hrp)
+            a1.Position = Vector3.new(0, -1, 0)
+            local trail = Instance.new("Trail", hrp)
+            trail.Name = "BlackShiftTrail"
+            trail.Attachment0 = a0
+            trail.Attachment1 = a1
+            trail.Lifetime = 0.45
+            trail.Color = ColorSequence.new(CurrentTheme.Primary)
+        elseif not val and existing then existing:Destroy() end
+    end
+end)
+
+CreateDropdown(VisualPage, "Filtro de Horário do Céu", {"Padrão do Jogo", "Meio-Dia Claro", "Pôr do Sol", "Meia-Noite"}, "Padrão do Jogo", function(timeChoice)
+    if timeChoice == "Meio-Dia Claro" then Lighting.ClockTime = 12
+    elseif timeChoice == "Pôr do Sol" then Lighting.ClockTime = 17.8
+    elseif timeChoice == "Meia-Noite" then Lighting.ClockTime = 0 end
+end)
+
+local TpPage, TpTabBtn = CreateTab("TELEPORT", 7)
+local SavedCFrame = nil
+
+CreateButton(TpPage, "Salvar Posição Atual (Waypoint)", function()
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("HumanoidRootPart") then
+        SavedCFrame = char.HumanoidRootPart.CFrame
+        Notify("Waypoint Salvo", "Coordenada atual gravada na memória!")
+    end
+end)
+
+CreateButton(TpPage, "Teleportar para Posição Salva", function()
+    local char = LocalPlayer.Character
+    if SavedCFrame and char and char:FindFirstChild("HumanoidRootPart") then
+        char.HumanoidRootPart.CFrame = SavedCFrame
+        Notify("Teleporte", "Movido para a posição salva!")
+    else
+        Notify("Aviso", "Nenhuma posição salva ainda.")
+    end
+end)
+
+CreateButton(TpPage, "Teleportar para Jogador Aleatório", function()
+    local list = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+            table.insert(list, p)
+        end
+    end
+    if #list > 0 then
+        local target = list[math.random(1, #list)]
+        local myChar = LocalPlayer.Character
+        if myChar and myChar:FindFirstChild("HumanoidRootPart") then
+            myChar.HumanoidRootPart.CFrame = target.Character.HumanoidRootPart.CFrame * CFrame.new(0, 3, 2)
+            Notify("Teleporte", "Foi até: " .. target.DisplayName)
+        end
+    else
+        Notify("Teleporte", "Nenhum outro jogador disponível.")
+    end
+end)
+
+CreateButton(TpPage, "Subir 50 Studs (Teleporte Alto)", function()
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("HumanoidRootPart") then
+        char.HumanoidRootPart.CFrame = char.HumanoidRootPart.CFrame + Vector3.new(0, 50, 0)
+        Notify("Teleporte", "Elevado 50 studs para cima!")
+    end
+end)
+local ExtraPage, ExtraTabBtn = CreateTab("EXTRAS", 8)
+local AntiAfkActive = false
+
+LocalPlayer.Idled:Connect(function()
+    if AntiAfkActive then
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new())
+    end
+end)
+
+CreateToggle(ExtraPage, "Anti-AFK (Não Cair Parado)", "Evita desconexão após 20 minutos inativo", false, function(val)
+    AntiAfkActive = val
+    Notify("Anti-AFK", val and "Proteção ativada!" or "Proteção desligada.")
+end)
+
+CreateButton(ExtraPage, "Otimizar FPS (Modo Batata)", function()
+    for _, v in ipairs(workspace:GetDescendants()) do
+        if v:IsA("BasePart") then
+            v.Material = Enum.Material.SmoothPlastic
+            v.Reflectance = 0
+        elseif v:IsA("Decal") or v:IsA("Texture") then
+            v.Transparency = 1
+        elseif v:IsA("ParticleEmitter") or v:IsA("Trail") then
+            v.Enabled = false
+        end
+    end
+    Notify("FPS Boost", "Texturas e partículas reduzidas!")
+end)
+
+CreateButton(ExtraPage, "Copiar ID do Jogo (PlaceId)", function()
+    if setclipboard then
+        setclipboard(tostring(game.PlaceId))
+        Notify("Copiado!", "PlaceId copiado para a área de transferência.")
+    else
+        Notify("PlaceId", "ID do jogo: " .. tostring(game.PlaceId))
+    end
+end)
+
+local ConfigPage, ConfigTabBtn = CreateTab("CONFIG", 9)
+
+CreateDropdown(ConfigPage, "Tema Visual do Painel", {"Azul Cyber (Padrão)", "Roxo Neon", "Vermelho Crimson", "Verde Matrix", "Branco Clean"}, "Azul Cyber (Padrão)", function(theme)
+    if theme == "Azul Cyber (Padrão)" then
+        ApplyTheme(Color3.fromRGB(0, 150, 255), Color3.fromRGB(16, 16, 20), Color3.fromRGB(22, 22, 28), Color3.fromRGB(28, 28, 36))
+    elseif theme == "Roxo Neon" then
+        ApplyTheme(Color3.fromRGB(170, 60, 255), Color3.fromRGB(18, 14, 24), Color3.fromRGB(25, 20, 34), Color3.fromRGB(34, 26, 46))
+    elseif theme == "Vermelho Crimson" then
+        ApplyTheme(Color3.fromRGB(255, 55, 75), Color3.fromRGB(20, 14, 16), Color3.fromRGB(28, 18, 22), Color3.fromRGB(38, 24, 28))
+    elseif theme == "Verde Matrix" then
+        ApplyTheme(Color3.fromRGB(0, 230, 118), Color3.fromRGB(12, 20, 16), Color3.fromRGB(18, 28, 22), Color3.fromRGB(24, 38, 30))
+    elseif theme == "Branco Clean" then
+        ApplyTheme(Color3.fromRGB(0, 120, 215), Color3.fromRGB(235, 235, 240), Color3.fromRGB(220, 220, 228), Color3.fromRGB(205, 205, 215))
+    end
+end)
+
+CreateDropdown(ConfigPage, "Efeito Sonoro dos Cliques", {"Clique Moderno", "Pop Suave", "Sci-Fi Tech", "Botão Mecânico"}, "Clique Moderno", function(snd)
+    if snd == "Clique Moderno" then CurrentSoundId = 452267918
+    elseif snd == "Pop Suave" then CurrentSoundId = 6895079853
+    elseif snd == "Sci-Fi Tech" then CurrentSoundId = 5852470908
+    elseif snd == "Botão Mecânico" then CurrentSoundId = 12221967 end
+    PlaySound(CurrentSoundId, 0.6)
+end)
+
+CreateToggle(ConfigPage, "Sons da Interface", "Ativa ou silencia todos os sons do painel", true, function(val)
+    SoundEnabled = val
+end)
+
+CreateButton(ConfigPage, "Centralizar Painel na Tela", function()
+    TweenService:Create(MainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Back), {Position = UDim2.new(0.5, -240, 0.5, -155)}):Play()
+end)
+
+CreateButton(ConfigPage, "Fechar / Destruir Painel", function()
+    PlaySound(nil, 0.5)
+    TweenService:Create(MainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.In), {Size = UDim2.new(0, 0, 0, 0)}):Play()
+    task.wait(0.26)
+    ScreenGui:Destroy()
+end)
+do
+    local ServerPage, ServerTabBtn = CreateTab("SERVIDOR", 10)
+
+    CreateButton(ServerPage, "Reconectar ao Mesmo Servidor (Rejoin)", function()
+        Notify("Servidor", "Reconectando à sessão atual...")
+        task.wait(0.5)
+        TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+    end)
+
+    CreateButton(ServerPage, "Trocar de Servidor Aleatório (Server Hop)", function()
+        Notify("Server Hop", "Buscando novo servidor...")
+        local ok, result = pcall(function()
+            local url = "https://roblox.com" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
+            return HttpService:JSONDecode(game:HttpGet(url))
+        end)
+        if ok and result and result.data then
+            for _, srv in ipairs(result.data) do
+                if srv.id ~= game.JobId and srv.playing < srv.maxPlayers then
+                    TeleportService:TeleportToPlaceInstance(game.PlaceId, srv.id, LocalPlayer)
+                    return
+                end
+            end
+        end
+        TeleportService:Teleport(game.PlaceId, LocalPlayer)
+    end)
+
+    CreateButton(ServerPage, "Entrar em Servidor Vazio (Menos Players)", function()
+        Notify("Servidor Vazio", "Procurando sala com menos jogadores...")
+        local ok, result = pcall(function()
+            local url = "https://roblox.com" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
+            return HttpService:JSONDecode(game:HttpGet(url))
+        end)
+        if ok and result and result.data then
+            local bestServer = nil
+            local lowestCount = 9999
+            for _, srv in ipairs(result.data) do
+                if srv.id ~= game.JobId and srv.playing < lowestCount and srv.playing > 0 then
+                    lowestCount = srv.playing
+                    bestServer = srv.id
+                end
+            end
+            if bestServer then
+                Notify("Encontrado!", "Entrando em sala com " .. lowestCount .. " players.")
+                task.wait(0.5)
+                TeleportService:TeleportToPlaceInstance(game.PlaceId, bestServer, LocalPlayer)
+                return
+            end
+        end
+        Notify("Aviso", "Nenhuma sala vazia encontrada agora.")
+    end)
+
+    CreateButton(ServerPage, "Copiar ID da Sala Atual (JobId)", function()
+        if setclipboard then
+            setclipboard(tostring(game.JobId))
+            Notify("Copiado!", "JobId da sala copiado!")
+        else
+            Notify("JobId", tostring(game.JobId))
+        end
+    end)
+
+    CreateButton(ServerPage, "Ver Quantidade de Players e Ping", function()
+        local count = #Players:GetPlayers()
+        local ping = math.floor(LocalPlayer:GetNetworkPing() * 1000)
+        Notify("Status da Rede", count .. " jogadores | Ping: " .. ping .. "ms")
+    end)
+end
+local ProtectStates = {AntiFling = false, AntiVoid = false, AntiSit = false, SafeFloor = nil}
+local FunStates = {Flying = false, FlySpeed = 50, OrbitTarget = false, OrbitRadius = 8, OrbitSpeed = 4}
+
+do
+    local ProtectPage, ProtectTabBtn = CreateTab("PROTEÇÃO", 11)
+
+    CreateToggle(ProtectPage, "Anti-Fling (Imune a Arremesso)", "Anula colisões de jogadores girando rápido", false, function(val)
+        ProtectStates.AntiFling = val
+        Notify("Anti-Fling", val and "Proteção contra arremesso ativa!" or "Desativado.")
+    end)
+
+    CreateToggle(ProtectPage, "Anti-Void (Não Morrer Caindo)", "Cria uma plataforma invisível se cair no vazio", false, function(val)
+        ProtectStates.AntiVoid = val
+        Notify("Anti-Void", val and "Plataforma de segurança ativada!" or "Desativado.")
+    end)
+
+    CreateToggle(ProtectPage, "Anti-Sit (Não Sentar em Cadeiras)", "Impede que cadeiras/veículos travem você", false, function(val)
+        ProtectStates.AntiSit = val
+    end)
+
+    CreateButton(ProtectPage, "Criar Plataforma Segura Abaixo dos Pés", function()
+        local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            if ProtectStates.SafeFloor then ProtectStates.SafeFloor:Destroy() end
+            local p = Instance.new("Part", workspace)
+            p.Size = Vector3.new(25, 1, 25)
+            p.Position = hrp.Position - Vector3.new(0, 3.5, 0)
+            p.Anchored = true
+            p.Material = Enum.Material.Neon
+            p.Color = CurrentTheme.Primary
+            p.Transparency = 0.4
+            ProtectStates.SafeFloor = p
+            Notify("Plataforma", "Chão seguro criado abaixo de você!")
+        end
+    end)
+
+    CreateButton(ProtectPage, "Remover Plataforma Segura", function()
+        if ProtectStates.SafeFloor then
+            ProtectStates.SafeFloor:Destroy()
+            ProtectStates.SafeFloor = nil
+            Notify("Plataforma", "Chão removido.")
+        end
+    end)
+
+    local FunPage, FunTabBtn = CreateTab("FUN / FLY", 12)
+
+    CreateToggle(FunPage, "Modo Voar Livre (Fly Mobile/PC)", "Voa na direção em que você olha com a câmera", false, function(val)
+        FunStates.Flying = val
+        Notify("Fly Mode", val and "Modo voo ativado!" or "Modo voo desligado.")
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not val and hrp and hum then
+            hum.PlatformStand = false
+            if hrp:FindFirstChild("BSFlyVel") then hrp.BSFlyVel:Destroy() end
+            if hrp:FindFirstChild("BSFlyGyro") then hrp.BSFlyGyro:Destroy() end
+        end
+    end)
+
+    CreateSlider(FunPage, "Velocidade do Voo (Fly Speed)", 20, 200, 50, "x", function(val)
+        FunStates.FlySpeed = val
+    end)
+
+    CreateToggle(FunPage, "Orbitar Jogador Próximo", "Fica girando em volta do player mais perto", false, function(val)
+        FunStates.OrbitTarget = val
+        Notify("Órbita", val and "Orbitando jogador mais próximo!" or "Parado.")
+    end)
+
+    CreateSlider(FunPage, "Distância da Órbita", 3, 25, 8, "m", function(val)
+        FunStates.OrbitRadius = val
+    end)
+
+    CreateButton(FunPage, "Deixar Cabeça Invisível (Visual)", function()
+        local char = LocalPlayer.Character
+        local head = char and char:FindFirstChild("Head")
+        if head then
+            head.Transparency = 1
+            for _, d in ipairs(head:GetChildren()) do
+                if d:IsA("Decal") then d.Transparency = 1 end
+            end
+            Notify("Visual", "Cabeça ocultada localmente!")
+        end
+    end)
+end
+-- ==========================================
+-- PARTE 14: ABAS SERVIDOR & PROTEÇÃO
+-- ==========================================
+do
+    local TeleportService = game:GetService("TeleportService")
+    local HttpService = game:GetService("HttpService")
+
+    local ServerPage = CreateTab("SERVIDOR", 10)
+
+    CreateButton(ServerPage, "Reconectar ao Mesmo Servidor (Rejoin)", function()
+        Notify("Servidor", "Reconectando à sessão atual...")
+        task.wait(0.4)
+        TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+    end)
+
+    CreateButton(ServerPage, "Trocar de Servidor Aleatório (Server Hop)", function()
+        Notify("Server Hop", "Buscando novo servidor...")
+        local ok, result = pcall(function()
+            return HttpService:JSONDecode(game:HttpGet("https://roblox.com" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"))
+        end)
+        if ok and result and result.data then
+            for _, srv in ipairs(result.data) do
+                if srv.id ~= game.JobId and srv.playing < srv.maxPlayers then
+                    TeleportService:TeleportToPlaceInstance(game.PlaceId, srv.id, LocalPlayer)
+                    return
+                end
+            end
+        end
+        TeleportService:Teleport(game.PlaceId, LocalPlayer)
+    end)
+
+    CreateButton(ServerPage, "Entrar em Servidor Vazio (Menos Players)", function()
+        Notify("Servidor Vazio", "Procurando sala mais vazia...")
+        local ok, result = pcall(function()
+            return HttpService:JSONDecode(game:HttpGet("https://roblox.com" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"))
+        end)
+        if ok and result and result.data then
+            local bestId, lowest = nil, 9999
+            for _, srv in ipairs(result.data) do
+                if srv.id ~= game.JobId and srv.playing < lowest and srv.playing > 0 then
+                    lowest = srv.playing
+                    bestId = srv.id
+                end
+            end
+            if bestId then
+                TeleportService:TeleportToPlaceInstance(game.PlaceId, bestId, LocalPlayer)
+                return
+            end
+        end
+        Notify("Aviso", "Nenhuma sala vazia encontrada.")
+    end)
+
+    CreateButton(ServerPage, "Copiar ID da Sala Atual (JobId)", function()
+        if setclipboard then setclipboard(tostring(game.JobId)) end
+        Notify("JobId", "ID da sala copiado!")
+    end)
+
+    -- ABA 11: PROTEÇÃO
+    local ProtectPage = CreateTab("PROTEÇÃO", 11)
+    local AntiFling, AntiVoid, AntiSit = false, false, false
+    local SafeFloor = nil
+
+    CreateToggle(ProtectPage, "Anti-Fling (Imune a Arremesso)", "Anula colisões de jogadores girando rápido", false, function(v) AntiFling = v end)
+    CreateToggle(ProtectPage, "Anti-Void (Não Morrer Caindo)", "Salva o personagem automaticamente ao cair no vazio", false, function(v) AntiVoid = v end)
+    CreateToggle(ProtectPage, "Anti-Sit (Não Sentar em Cadeiras)", "Impede que assentos travem seu personagem", false, function(v) AntiSit = v end)
+
+    CreateButton(ProtectPage, "Criar Plataforma Segura Abaixo dos Pés", function()
+        local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            if SafeFloor then SafeFloor:Destroy() end
+            local p = Instance.new("Part", workspace)
+            p.Size = Vector3.new(25, 1, 25)
+            p.Position = hrp.Position - Vector3.new(0, 3.5, 0)
+            p.Anchored = true
+            p.Material = Enum.Material.Neon
+            p.Color = CurrentTheme.Primary
+            p.Transparency = 0.4
+            SafeFloor = p
+            Notify("Plataforma", "Chão seguro criado!")
+        end
+    end)
+
+    RunService.Heartbeat:Connect(function()
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if AntiVoid and hrp and hrp.Position.Y < -80 then
+            hrp.Velocity = Vector3.new(0, 0, 0)
+            hrp.CFrame = CFrame.new(hrp.Position.X, 60, hrp.Position.Z)
+        end
+        if AntiSit and hum and hum.Sit then hum.Sit = false end
+    end)
+
+    RunService.Stepped:Connect(function()
+        if AntiFling then
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer and p.Character then
+                    for _, part in ipairs(p.Character:GetDescendants()) do
+                        if part:IsA("BasePart") then part.CanCollide = false end
+                    end
+                end
+            end
+        end
+    end)
+end
+-- ==========================================
+-- PARTE 15: ABAS FUN / FLY & ATMOSFERA
+-- ==========================================
+do
+    local FunPage = CreateTab("FUN / FLY", 12)
+    local Flying, OrbitTarget = false, false
+    local FlySpeed, OrbitRadius, orbitAngle = 50, 8, 0
+
+    CreateToggle(FunPage, "Modo Voar Livre (Fly Mobile/PC)", "Voa na direção em que você olha com a câmera", false, function(val)
+        Flying = val
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not val and hrp and hum then
+            hum.PlatformStand = false
+            if hrp:FindFirstChild("BSFlyVel") then hrp.BSFlyVel:Destroy() end
+            if hrp:FindFirstChild("BSFlyGyro") then hrp.BSFlyGyro:Destroy() end
+        end
+    end)
+
+    CreateSlider(FunPage, "Velocidade do Voo", 20, 200, 50, "x", function(v) FlySpeed = v end)
+    CreateToggle(FunPage, "Orbitar Jogador Próximo", "Fica girando em volta do player mais perto", false, function(v) OrbitTarget = v end)
+    CreateSlider(FunPage, "Distância da Órbita", 3, 25, 8, "m", function(v) OrbitRadius = v end)
+
+    CreateButton(FunPage, "Deixar Cabeça Invisível (Visual)", function()
+        local head = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Head")
+        if head then
+            head.Transparency = 1
+            for _, d in ipairs(head:GetChildren()) do if d:IsA("Decal") then d.Transparency = 1 end end
+        end
+    end)
+
+    RunService.Heartbeat:Connect(function(dt)
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hum or not hrp then return end
+
+        if Flying then
+            hum.PlatformStand = true
+            local bv = hrp:FindFirstChild("BSFlyVel") or Instance.new("BodyVelocity", hrp)
+            bv.Name = "BSFlyVel"
+            bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+            local bg = hrp:FindFirstChild("BSFlyGyro") or Instance.new("BodyGyro", hrp)
+            bg.Name = "BSFlyGyro"
+            bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+            bg.P = 9e4
+            bg.CFrame = Camera.CFrame
+
+            local dir = hum.MoveDirection
+            if dir.Magnitude > 0 then
+                local look = Camera.CFrame.LookVector
+                local right = Camera.CFrame.RightVector
+                bv.Velocity = (look * dir:Dot(Vector3.new(look.X, 0, look.Z).Unit) + right * dir:Dot(Vector3.new(right.X, 0, right.Z).Unit)) * FlySpeed
+            else
+                bv.Velocity = Vector3.new(0, 0, 0)
+            end
+        end
+
+        if OrbitTarget then
+            local near, minD = nil, 120
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+                    local d = (p.Character.HumanoidRootPart.Position - hrp.Position).Magnitude
+                    if d < minD then minD = d; near = p.Character.HumanoidRootPart end
+                end
+            end
+            if near then
+                orbitAngle += dt * 4
+                hrp.CFrame = CFrame.lookAt(near.Position + Vector3.new(math.cos(orbitAngle) * OrbitRadius, 1, math.sin(orbitAngle) * OrbitRadius), near.Position)
+            end
+        end
+    end)
+
+    -- ABA 13: ATMOSFERA
+    local AtmosPage = CreateTab("ATMOSFERA", 13)
+    local CC = Lighting:FindFirstChild("BSColorEffect") or Instance.new("ColorCorrectionEffect", Lighting)
+    CC.Name = "BSColorEffect"
+    local Blur = Lighting:FindFirstChild("BSBlurEffect") or Instance.new("BlurEffect", Lighting)
+    Blur.Name = "BSBlurEffect"
+    Blur.Size = 0
+
+    CreateSlider(AtmosPage, "Saturação das Cores", -10, 20, 0, "", function(v) CC.Saturation = v / 10 end)
+    CreateSlider(AtmosPage, "Contraste da Tela", -10, 20, 0, "", function(v) CC.Contrast = v / 10 end)
+    CreateSlider(AtmosPage, "Desfoque de Fundo (Blur)", 0, 24, 0, "px", function(v) Blur.Size = v end)
+    CreateDropdown(AtmosPage, "Filtro de Cor da Tela", {"Normal", "Azul Cyber", "Roxo Vaporwave", "Sépia", "Preto e Branco"}, "Normal", function(m)
+        CC.Saturation = 0
+        if m == "Normal" then CC.TintColor = Color3.fromRGB(255, 255, 255)
+        elseif m == "Azul Cyber" then CC.TintColor = Color3.fromRGB(160, 215, 255)
+        elseif m == "Roxo Vaporwave" then CC.TintColor = Color3.fromRGB(225, 170, 255)
+        elseif m == "Sépia" then CC.TintColor = Color3.fromRGB(255, 225, 180)
+        elseif m == "Preto e Branco" then CC.TintColor = Color3.fromRGB(255, 255, 255); CC.Saturation = -1 end
+    end)
+end
+-- ==========================================
+-- PARTE 16: ABA SHADERS ULTRA (RTX, BLOOM E CÉU)
+-- ==========================================
+do
+    local ShaderPage = CreateTab("SHADERS", 14)
+
+    local Bloom = Lighting:FindFirstChild("BS_Bloom") or Instance.new("BloomEffect", Lighting)
+    Bloom.Name = "BS_Bloom"
+    Bloom.Enabled = false
+
+    local SunRays = Lighting:FindFirstChild("BS_SunRays") or Instance.new("SunRaysEffect", Lighting)
+    SunRays.Name = "BS_SunRays"
+    SunRays.Enabled = false
+
+    local DOF = Lighting:FindFirstChild("BS_DOF") or Instance.new("DepthOfFieldEffect", Lighting)
+    DOF.Name = "BS_DOF"
+    DOF.Enabled = false
+
+    local Atmo = Lighting:FindFirstChild("BS_Atmosphere") or Instance.new("Atmosphere", Lighting)
+    Atmo.Name = "BS_Atmosphere"
+
+    CreateToggle(ShaderPage, "Ativar Shaders RTX Completo", "Liga Bloom, Raios de Sol, Sombras Suaves e Reflexos", false, function(val)
+        Bloom.Enabled = val
+        SunRays.Enabled = val
+        Lighting.GlobalShadows = true
+        if val then
+            Bloom.Intensity = 0.65
+            Bloom.Size = 24
+            Bloom.Threshold = 1.1
+            SunRays.Intensity = 0.22
+            SunRays.Spread = 0.85
+            Lighting.Brightness = 2.4
+            Lighting.EnvironmentDiffuseScale = 1
+            Lighting.EnvironmentSpecularScale = 1
+            Atmo.Density = 0.32
+            Atmo.Glare = 0.45
+            Atmo.Haze = 1.2
+            Notify("Shaders RTX", "Iluminação realista ativada!")
+        else
+            Lighting.Brightness = 1
+            Atmo.Density = 0.2
+            Atmo.Glare = 0
+            Atmo.Haze = 0
+        end
+    end)
+
+    CreateDropdown(ShaderPage, "Preset de Clima & Céu", {"Padrão", "Pôr do Sol Dourado (RTX)", "Noite Cyberpunk Neon", "Manhã Cristalina", "Céu Nublado Dramático"}, "Padrão", function(preset)
+        Bloom.Enabled = true
+        SunRays.Enabled = true
+        if preset == "Pôr do Sol Dourado (RTX)" then
+            Lighting.ClockTime = 17.6
+            Lighting.Brightness = 2.6
+            Lighting.Ambient = Color3.fromRGB(95, 70, 55)
+            Lighting.OutdoorAmbient = Color3.fromRGB(140, 100, 75)
+            Atmo.Color = Color3.fromRGB(255, 185, 120)
+            Atmo.Decay = Color3.fromRGB(255, 120, 60)
+            Atmo.Density = 0.36
+            Atmo.Glare = 0.75
+        elseif preset == "Noite Cyberpunk Neon" then
+            Lighting.ClockTime = 0
+            Lighting.Brightness = 1.5
+            Lighting.Ambient = Color3.fromRGB(45, 35, 85)
+            Lighting.OutdoorAmbient = Color3.fromRGB(60, 50, 110)
+            Atmo.Color = Color3.fromRGB(90, 60, 180)
+            Atmo.Decay = Color3.fromRGB(30, 15, 70)
+            Bloom.Intensity = 1.1
+        elseif preset == "Manhã Cristalina" then
+            Lighting.ClockTime = 9.5
+            Lighting.Brightness = 2.5
+            Lighting.Ambient = Color3.fromRGB(110, 120, 135)
+            Lighting.OutdoorAmbient = Color3.fromRGB(150, 165, 185)
+            Atmo.Color = Color3.fromRGB(190, 225, 255)
+            Atmo.Density = 0.25
+        elseif preset == "Céu Nublado Dramático" then
+            Lighting.ClockTime = 14
+            Lighting.Brightness = 1.4
+            Atmo.Density = 0.55
+            Atmo.Haze = 2.5
+            Atmo.Color = Color3.fromRGB(150, 155, 165)
+        else
+            Bloom.Enabled = false
+            SunRays.Enabled = false
+            Lighting.ClockTime = 14
+            Lighting.Brightness = 1
+            Atmo.Density = 0.2
+            Atmo.Haze = 0
+        end
+        Notify("Clima", preset)
+    end)
+
+    CreateSlider(ShaderPage, "Intensidade do Brilho (Bloom)", 0, 30, 6, "", function(v) Bloom.Enabled = (v > 0); Bloom.Intensity = v / 10 end)
+    CreateSlider(ShaderPage, "Raios de Sol (SunRays)", 0, 10, 2, "", function(v) SunRays.Enabled = (v > 0); SunRays.Intensity = v / 10 end)
+    CreateSlider(ShaderPage, "Horário do Sol (Hora do Dia)", 0, 24, 14, "h", function(v) Lighting.ClockTime = v end)
+
+    CreateToggle(ShaderPage, "Profundidade de Campo (Desfoque Longe)", "Desfoca o horizonte distante igual câmera real", false, function(val)
+        DOF.Enabled = val
+        DOF.FarIntensity = 0.35
+        DOF.FocusDistance = 45
+        DOF.InFocusRadius = 35
+    end)
+
+    CreateToggle(ShaderPage, "Água Realista & Reflexos", "Aumenta o brilho e transparência da água", false, function(val)
+        local t = workspace:FindFirstChildOfClass("Terrain")
+        if t then
+            t.WaterReflectance = val and 1 or 0.5
+            t.WaterTransparency = val and 0.85 or 0.3
+            t.WaterWaveSize = val and 0.25 or 0.1
+        end
+    end)
+end
+-- ==========================================
+-- PARTE 17: ABA ALVOS (SELETOR DE PLAYERS AO VIVO)
+-- ==========================================
+do
+    local TargetPage = CreateTab("ALVOS", 15)
+    local SelectedPlayer, FollowTarget = nil, false
+
+    local SelectedLabel = Instance.new("TextButton", TargetPage)
+    SelectedLabel.Size = UDim2.new(1, 0, 0, 36)
+    SelectedLabel.BackgroundColor3 = CurrentTheme.Top
+    SelectedLabel.Text = "Alvo Atual: NENHUM SELECIONADO"
+    SelectedLabel.Font = Enum.Font.GothamBlack
+    SelectedLabel.TextSize = 12
+    SelectedLabel.TextColor3 = CurrentTheme.Primary
+    Instance.new("UICorner", SelectedLabel).CornerRadius = UDim.new(0, 8)
+    table.insert(ThemeElements.Accents, SelectedLabel)
+
+    CreateButton(TargetPage, "Teleportar Até o Alvo Selecionado", function()
+        if SelectedPlayer and SelectedPlayer.Character and SelectedPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then hrp.CFrame = SelectedPlayer.Character.HumanoidRootPart.CFrame * CFrame.new(0, 2, 3) end
+        else
+            Notify("Aviso", "Selecione um jogador na lista abaixo!")
+        end
+    end)
+
+    CreateToggle(TargetPage, "Assistir Câmera do Alvo (Spectate)", "Olha pela câmera do jogador selecionado", false, function(val)
+        if val and SelectedPlayer and SelectedPlayer.Character and SelectedPlayer.Character:FindFirstChildOfClass("Humanoid") then
+            Camera.CameraSubject = SelectedPlayer.Character:FindFirstChildOfClass("Humanoid")
+        elseif LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
+            Camera.CameraSubject = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        end
+    end)
+
+    CreateToggle(TargetPage, "Grudar nas Costas do Alvo (Attach)", "Segue o jogador selecionado continuamente", false, function(val)
+        FollowTarget = val
+    end)
+
+    local ListHolder = Instance.new("Frame", TargetPage)
+    ListHolder.Size = UDim2.new(1, 0, 0, 10)
+    ListHolder.BackgroundTransparency = 1
+    ListHolder.AutomaticSize = Enum.AutomaticSize.Y
+    local Lay = Instance.new("UIListLayout", ListHolder)
+    Lay.Padding = UDim.new(0, 5)
+
+    local function RefreshTargets()
+        for _, c in ipairs(ListHolder:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                local b = Instance.new("TextButton", ListHolder)
+                b.Size = UDim2.new(1, 0, 0, 32)
+                b.BackgroundColor3 = CurrentTheme.Element
+                b.Text = "  👤  " .. plr.DisplayName .. " (@" .. plr.Name .. ")"
+                b.Font = Enum.Font.GothamBold
+                b.TextSize = 11
+                b.TextColor3 = Color3.fromRGB(230, 235, 245)
+                b.TextXAlignment = Enum.TextXAlignment.Left
+                Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+                table.insert(ThemeElements.ElementBoxes, b)
+
+                b.MouseButton1Click:Connect(function()
+                    PlaySound(nil, 0.4)
+                    SelectedPlayer = plr
+                    SelectedLabel.Text = "Alvo Atual: " .. plr.DisplayName
+                end)
+            end
+        end
+    end
+
+    CreateButton(TargetPage, "Atualizar Lista de Jogadores", RefreshTargets)
+    Players.PlayerAdded:Connect(RefreshTargets)
+    Players.PlayerRemoving:Connect(RefreshTargets)
+    RefreshTargets()
+
+    RunService.RenderStepped:Connect(function()
+        if FollowTarget and SelectedPlayer and SelectedPlayer.Character and SelectedPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then hrp.CFrame = SelectedPlayer.Character.HumanoidRootPart.CFrame * CFrame.new(0, 0, 3) end
+        end
+    end)
+end
+-- ==========================================
+-- PARTE 18: ABAS RADAR 2D & ANIMAÇÕES
+-- ==========================================
+do
+    local HudPage = CreateTab("RADAR / HUD", 16)
+    local RadarEnabled, StatsHudEnabled = false, false
+    local RadarRange = 150
+
+    local RadarFrame = Instance.new("Frame", ScreenGui)
+    RadarFrame.Size = UDim2.new(0, 140, 0, 140)
+    RadarFrame.Position = UDim2.new(0, 18, 0, 70)
+    RadarFrame.BackgroundColor3 = Color3.fromRGB(14, 16, 22)
+    RadarFrame.BackgroundTransparency = 0.2
+    RadarFrame.Visible = false
+    RadarFrame.Draggable = true
+    Instance.new("UICorner", RadarFrame).CornerRadius = UDim.new(1, 0)
+    local rStroke = Instance.new("UIStroke", RadarFrame)
+    rStroke.Color = CurrentTheme.Primary
+    rStroke.Thickness = 2
+    table.insert(ThemeElements.Strokes, rStroke)
+
+    local MyDot = Instance.new("Frame", RadarFrame)
+    MyDot.Size = UDim2.new(0, 8, 0, 8)
+    MyDot.Position = UDim2.new(0.5, -4, 0.5, -4)
+    MyDot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    Instance.new("UICorner", MyDot).CornerRadius = UDim.new(1, 0)
+
+    local InfoHud = Instance.new("TextLabel", ScreenGui)
+    InfoHud.Size = UDim2.new(0, 290, 0, 28)
+    InfoHud.Position = UDim2.new(0.5, -145, 0, 8)
+    InfoHud.BackgroundColor3 = Color3.fromRGB(15, 17, 24)
+    InfoHud.BackgroundTransparency = 0.25
+    InfoHud.Text = "FPS: 60 | VEL: 16 | ALT: 0"
+    InfoHud.Font = Enum.Font.Code
+    InfoHud.TextSize = 11
+    InfoHud.TextColor3 = CurrentTheme.Primary
+    InfoHud.Visible = false
+    InfoHud.Draggable = true
+    Instance.new("UICorner", InfoHud).CornerRadius = UDim.new(0, 7)
+    table.insert(ThemeElements.Accents, InfoHud)
+
+    CreateToggle(HudPage, "Minimapa Radar 2D (Jogadores)", "Mostra a posição dos jogadores ao seu redor", false, function(v) RadarEnabled = v; RadarFrame.Visible = v end)
+    CreateSlider(HudPage, "Alcance do Radar (Studs)", 50, 500, 150, "m", function(v) RadarRange = v end)
+    CreateToggle(HudPage, "Barra HUD (FPS + Velocidade + Altura)", "Exibe telemetria em tempo real no topo", false, function(v) StatsHudEnabled = v; InfoHud.Visible = v end)
+
+    local RadarDots = {}
+    local lastT, fps = tick(), 60
+
+    RunService.RenderStepped:Connect(function()
+        local now = tick()
+        fps = math.floor(1 / math.max(now - lastT, 0.001))
+        lastT = now
+        local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+
+        if StatsHudEnabled and hrp then
+            InfoHud.Text = string.format("FPS: %d  |  VEL: %d  |  ALT: %d", fps, math.floor(hrp.Velocity.Magnitude), math.floor(hrp.Position.Y))
+        end
+
+        if RadarEnabled and hrp then
+            local look = Camera.CFrame.LookVector
+            local ang = math.atan2(look.X, look.Z)
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= LocalPlayer then
+                    local dot = RadarDots[plr]
+                    if not dot then
+                        dot = Instance.new("Frame", RadarFrame)
+                        dot.Size = UDim2.new(0, 6, 0, 6)
+                        dot.BackgroundColor3 = Color3.fromRGB(255, 75, 85)
+                        Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+                        RadarDots[plr] = dot
+                    end
+                    local tHrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+                    if tHrp then
+                        local rel = tHrp.Position - hrp.Position
+                        if Vector2.new(rel.X, rel.Z).Magnitude <= RadarRange then
+                            dot.Visible = true
+                            local nx, nz = rel.X / RadarRange, rel.Z / RadarRange
+                            dot.Position = UDim2.new(0.5 + ((nx * math.cos(ang) - nz * math.sin(ang)) * 0.45), -3, 0.5 + ((nx * math.sin(ang) + nz * math.cos(ang)) * 0.45), -3)
+                        else
+                            dot.Visible = false
+                        end
+                    else
+                        dot.Visible = false
+                    end
+                end
+            end
+        end
+    end)
+
+    -- ABA 17: ANIMAÇÕES
+    local AnimPage = CreateTab("ANIMAÇÕES", 17)
+    local function SetAnim(idle, walk, run, jump)
+        local anim = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Animate")
+        if not anim then return end
+        pcall(function()
+            anim.idle.Animation1.AnimationId = "rbxassetid://" .. idle
+            anim.walk.WalkAnim.AnimationId = "rbxassetid://" .. walk
+            anim.run.RunAnim.AnimationId = "rbxassetid://" .. run
+            anim.jump.JumpAnim.AnimationId = "rbxassetid://" .. jump
+        end)
+        Notify("Animação", "Estilo aplicado!")
+    end
+
+    CreateButton(AnimPage, "Estilo Ninja (Ágil)", function() SetAnim("656117400", "656121766", "656118852", "656117878") end)
+    CreateButton(AnimPage, "Estilo Robô (Mecânico)", function() SetAnim("616088211", "616095330", "616091570", "616090535") end)
+    CreateButton(AnimPage, "Estilo Zumbi (Sombrio)", function() SetAnim("616158929", "616168032", "616163682", "616161997") end)
+    CreateButton(AnimPage, "Estilo Levitação (Flutuando)", function() SetAnim("616006778", "616013216", "616010382", "616008936") end)
+    CreateButton(AnimPage, "Dançar (/e dance)", function() Players:Chat("/e dance") end)
+end
+-- ==========================================
+-- PARTE 19: ABAS WAYPOINTS 3D & AUTO-BOT
+-- ==========================================
+do
+    local WpPage = CreateTab("WAYPOINTS", 18)
+    local Slots, Beacons = {nil, nil, nil, nil, nil}, {}
+
+    for i = 1, 5 do
+        CreateButton(WpPage, "Salvar Slot #" .. i .. " (Com Feixe 3D)", function()
+            local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                Slots[i] = hrp.CFrame
+                if Beacons[i] then Beacons[i]:Destroy() end
+                local beam = Instance.new("Part", workspace)
+                beam.Size = Vector3.new(1.5, 400, 1.5)
+                beam.Position = hrp.Position + Vector3.new(0, 198, 0)
+                beam.Anchored = true
+                beam.CanCollide = false
+                beam.Material = Enum.Material.Neon
+                beam.Color = CurrentTheme.Primary
+                beam.Transparency = 0.55
+                Beacons[i] = beam
+                Notify("Waypoint #" .. i, "Posição salva com feixe de luz!")
+            end
+        end)
+
+        CreateButton(WpPage, "Ir para Slot #" .. i, function()
+            local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if Slots[i] and hrp then hrp.CFrame = Slots[i] else Notify("Aviso", "Slot #" .. i .. " vazio.") end
+        end)
+    end
+
+    -- ABA 19: AUTO-BOT
+    local BotPage = CreateTab("AUTO-BOT", 19)
+    local Path, Recording, Playing, AutoClick = {}, false, false, false
+    local ClickDelay = 0.1
+
+    CreateToggle(BotPage, "Gravar Caminho (Walk Recorder)", "Grava seus passos e saltos pelo mapa", false, function(val)
+        Recording = val
+        if val then
+            table.clear(Path)
+            Notify("Gravador", "Ande pelo mapa para gravar!")
+            task.spawn(function()
+                while Recording and ScreenGui and ScreenGui.Parent do
+                    local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+                    if hrp and hum then
+                        table.insert(Path, {CF = hrp.CFrame, Jump = (hum:GetState() == Enum.HumanoidStateType.Jumping)})
+                    end
+                    task.wait(0.08)
+                end
+            end)
+        else
+            Notify("Gravado", #Path .. " passos salvos!")
+        end
+    end)
+
+    CreateToggle(BotPage, "Reproduzir Caminho em Loop", "Repete a rota gravada automaticamente", false, function(val)
+        Playing = val
+        if val and #Path > 0 then
+            task.spawn(function()
+                while Playing and ScreenGui and ScreenGui.Parent do
+                    for _, step in ipairs(Path) do
+                        if not Playing then break end
+                        local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                        local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+                        if hrp and hum then
+                            hrp.CFrame = step.CF
+                            if step.Jump then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+                        end
+                        task.wait(0.08)
+                    end
+                    task.wait(0.1)
+                end
+            end)
+        end
+    end)
+
+    CreateToggle(BotPage, "Auto-Clicker / Auto-Ativar Item", "Clica/usa a ferramenta equipada automaticamente", false, function(val)
+        AutoClick = val
+        if val then
+            task.spawn(function()
+                while AutoClick and ScreenGui and ScreenGui.Parent do
+                    local tool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
+                    if tool then pcall(function() tool:Activate() end) end
+                    task.wait(ClickDelay)
+                end
+            end)
+        end
+    end)
+
+    CreateSlider(BotPage, "Velocidade do Auto-Click (Cliques/s)", 1, 20, 10, " cps", function(v) ClickDelay = 1 / v end)
+end
+-- ==========================================
+-- PARTE 20: ABA PERFIL (AUTO-SAVE) & ATALHO SL
+-- ==========================================
+do
+    local HttpService = game:GetService("HttpService")
+    local SavePage = CreateTab("PERFIL", 20)
+    local ProfileFile = "BlackShift_V20_Profile.json"
+    local AutoSave = true
+
+    local function SaveProfile()
+        if not writefile then return end
+        local data = {
+            NormalShift = ShiftStates.NormalShift,
+            JumpShift = ShiftStates.JumpShift,
+            AutoCenter = ShiftStates.AutoCenter,
+            RotSmooth = ShiftStates.RotSmooth or 0.35,
+            CamSmooth = ShiftStates.CamSmooth or 0.25,
+            CustomSpeed = MoveSettings.CustomSpeed,
+            CustomJump = MoveSettings.CustomJump,
+            InfiniteJump = MoveSettings.InfiniteJump,
+            LowGravity = MoveSettings.LowGravity,
+            TargetFOV = CamSettings.TargetFOV,
+            DynamicFOV = CamSettings.DynamicFOV,
+            SoundEnabled = SoundEnabled,
+            CurrentSoundId = CurrentSoundId,
+            PosX = MainFrame.Position.X.Offset,
+            PosY = MainFrame.Position.Y.Offset
+        }
+        pcall(function() writefile(ProfileFile, HttpService:JSONEncode(data)) end)
+    end
+
+    local function LoadProfile()
+        if not (isfile and readfile and isfile(ProfileFile)) then return end
+        local ok, d = pcall(function() return HttpService:JSONDecode(readfile(ProfileFile)) end)
+        if not ok or type(d) ~= "table" then return end
+
+        if d.NormalShift ~= nil then NormalShiftToggle.Set(d.NormalShift) end
+        if d.JumpShift ~= nil then ShiftStates.JumpShift = d.JumpShift end
+        if d.AutoCenter ~= nil then ShiftStates.AutoCenter = d.AutoCenter end
+        if d.RotSmooth then ShiftStates.RotSmooth = d.RotSmooth end
+        if d.CamSmooth then ShiftStates.CamSmooth = d.CamSmooth end
+        if d.CustomSpeed then MoveSettings.CustomSpeed = d.CustomSpeed end
+        if d.CustomJump then MoveSettings.CustomJump = d.CustomJump end
+        if d.InfiniteJump ~= nil then MoveSettings.InfiniteJump = d.InfiniteJump end
+        if d.LowGravity ~= nil then MoveSettings.LowGravity = d.LowGravity; workspace.Gravity = d.LowGravity and 65 or 196.2 end
+        if d.TargetFOV then CamSettings.TargetFOV = d.TargetFOV; Camera.FieldOfView = d.TargetFOV end
+        if d.DynamicFOV ~= nil then CamSettings.DynamicFOV = d.DynamicFOV end
+        if d.SoundEnabled ~= nil then SoundEnabled = d.SoundEnabled end
+        if d.CurrentSoundId then CurrentSoundId = d.CurrentSoundId end
+        if d.PosX and d.PosY then MainFrame.Position = UDim2.new(0.5, d.PosX, 0.5, d.PosY) end
+
+        Notify("Perfil Carregado", "Configurações anteriores restauradas!")
+    end
+
+    CreateToggle(SavePage, "Auto-Save Automático", "Salva suas configurações no aparelho automaticamente", true, function(v) AutoSave = v end)
+    CreateButton(SavePage, "Salvar Configurações Agora", function() SaveProfile(); Notify("Salvo!", "Perfil gravado com sucesso.") end)
+    CreateButton(SavePage, "Carregar Configurações Salvas", LoadProfile)
+    CreateButton(SavePage, "Apagar Arquivo de Save", function()
+        if delfile and isfile and isfile(ProfileFile) then delfile(ProfileFile); Notify("Resetado", "Save apagado!") end
+    end)
+
+    -- Botão Rápido Redondo "SL" no canto direito para ligar/desligar Shift Lock com o polegar
+    local QuickSL = Instance.new("TextButton", ScreenGui)
+    QuickSL.Size = UDim2.new(0, 48, 0, 48)
+    QuickSL.Position = UDim2.new(1, -66, 0.65, 0)
+    QuickSL.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+    QuickSL.Text = "SL"
+    QuickSL.Font = Enum.Font.GothamBlack
+    QuickSL.TextSize = 14
+    QuickSL.TextColor3 = Color3.fromRGB(180, 185, 200)
+    QuickSL.Draggable = true
+    Instance.new("UICorner", QuickSL).CornerRadius = UDim.new(1, 0)
+    local qStroke = Instance.new("UIStroke", QuickSL)
+    qStroke.Color = Color3.fromRGB(60, 65, 80)
+    qStroke.Thickness = 2
+
+    QuickSL.MouseButton1Click:Connect(function()
+        local nxt = not ShiftStates.NormalShift
+        NormalShiftToggle.Set(nxt)
+        PlaySound(452267918, 0.5)
+        QuickSL.BackgroundColor3 = nxt and CurrentTheme.Primary or Color3.fromRGB(20, 22, 30)
+        QuickSL.TextColor3 = nxt and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 185, 200)
+        qStroke.Color = nxt and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(60, 65, 80)
+    end)
+
+    UserInputService.InputEnded:Connect(function(i)
+        if AutoSave and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
+            task.delay(0.2, SaveProfile)
+        end
+    end)
+
+    task.delay(0.3, LoadProfile)
+    Notify("BLACK SHIFT V20", "Todas as 20 partes e 20 abas carregadas!")
+end
