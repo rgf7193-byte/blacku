@@ -1008,6 +1008,9 @@ CreateButton(ConfigPage, "Fechar / Destruir Painel", function()
     task.wait(0.26)
     ScreenGui:Destroy()
 end)
+-- ==========================================
+-- PARTE 12: MOTOR SHIFT LOCK & AIMBOT (CORRIGIDO)
+-- ==========================================
 local FloatBtn = Instance.new("TextButton", ScreenGui)
 FloatBtn.Name = "FloatToggle"
 FloatBtn.Size = UDim2.new(0, 44, 0, 44)
@@ -1039,18 +1042,18 @@ local function GetClosestTarget()
 
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer and plr.Character then
-            if CombatSettings.TeamCheck and plr.Team == LocalPlayer.Team and plr.Team ~= nil then
-                continue
-            end
-            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-            local targetPart = plr.Character:FindFirstChild(CombatSettings.AimPart)
-            if hum and hum.Health > 0 and targetPart then
-                local screenPos, onScreen = Camera:WorldToViewportPoint(targetPart.Position)
-                if onScreen then
-                    local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
-                    if dist < shortestDist then
-                        shortestDist = dist
-                        closest = targetPart
+            local isAlly = (CombatSettings.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team)
+            if not isAlly then
+                local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+                local targetPart = plr.Character:FindFirstChild(CombatSettings.AimPart) or plr.Character:FindFirstChild("HumanoidRootPart")
+                if hum and hum.Health > 0 and targetPart then
+                    local screenPos, onScreen = Camera:WorldToViewportPoint(targetPart.Position)
+                    if onScreen then
+                        local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+                        if dist <= shortestDist then
+                            shortestDist = dist
+                            closest = targetPart
+                        end
                     end
                 end
             end
@@ -1061,67 +1064,72 @@ end
 
 pcall(function() RunService:UnbindFromRenderStep("BlackShiftMasterLock") end)
 
-RunService:BindToRenderStep("BlackShiftMasterLock", Enum.RenderPriority.Camera.Value + 1, function()
+-- Executa na prioridade máxima (Last) para a câmera do Roblox nunca sobrescrever
+RunService:BindToRenderStep("BlackShiftMasterLock", Enum.RenderPriority.Last.Value, function()
     local char = LocalPlayer.Character
-    if not char then return end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-    if not hum or not hrp then return end
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
 
-    local state = hum:GetState()
-    local isAirborne = (state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall)
-    local activeShift = ShiftStates.NormalShift or (ShiftStates.JumpShift and isAirborne)
-
-    local rotSmooth = ShiftStates.RotSmooth or 0.4
-    local camSmooth = ShiftStates.CamSmooth or 0.3
-
-    if activeShift then
-        if not UserInputService.TouchEnabled then
-            UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+    -- 1. AIMBOT (Prioridade Máxima na Câmera)
+    if CombatSettings.Aimbot then
+        local target = GetClosestTarget()
+        if target then
+            local currentPos = Camera.CFrame.Position
+            local goalCFrame = CFrame.lookAt(currentPos, target.Position)
+            Camera.CFrame = Camera.CFrame:Lerp(goalCFrame, math.clamp(CombatSettings.Smoothness, 0.05, 1))
         end
+    end
 
-        hum.AutoRotate = false
-        hum.CameraOffset = hum.CameraOffset:Lerp(ShiftStates.CamOffset, camSmooth)
+    -- 2. SHIFT LOCK (Câmera no Ombro + Rotação do Corpo)
+    if hum and hrp then
+        local state = hum:GetState()
+        local isAirborne = (state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall)
+        local activeShift = ShiftStates.NormalShift or (ShiftStates.JumpShift and isAirborne)
 
-        if not PlayerStates.SpinBot then
-            local lookVec = Camera.CFrame.LookVector
-            local flatLook = Vector3.new(lookVec.X, 0, lookVec.Z)
-            if flatLook.Magnitude > 0.01 then
-                local targetCFrame = CFrame.lookAt(hrp.Position, hrp.Position + flatLook)
-                if rotSmooth >= 0.95 then
-                    hrp.CFrame = targetCFrame
-                else
-                    hrp.CFrame = hrp.CFrame:Lerp(targetCFrame, rotSmooth)
+        local rotSmooth = ShiftStates.RotSmooth or 0.4
+        local camSmooth = ShiftStates.CamSmooth or 0.3
+
+        if activeShift then
+            if not UserInputService.TouchEnabled then
+                UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+            end
+
+            hum.AutoRotate = false
+            hum.CameraOffset = hum.CameraOffset:Lerp(ShiftStates.CamOffset, camSmooth)
+
+            if not PlayerStates.SpinBot then
+                local lookVec = Camera.CFrame.LookVector
+                local flatLook = Vector3.new(lookVec.X, 0, lookVec.Z)
+                if flatLook.Magnitude > 0.001 then
+                    local targetCFrame = CFrame.lookAt(hrp.Position, hrp.Position + flatLook.Unit)
+                    if rotSmooth >= 0.9 then
+                        hrp.CFrame = targetCFrame
+                    else
+                        hrp.CFrame = hrp.CFrame:Lerp(targetCFrame, rotSmooth)
+                    end
                 end
             end
-        end
-    else
-        if hum.CameraOffset.Magnitude > 0.02 then
-            hum.CameraOffset = hum.CameraOffset:Lerp(Vector3.new(0, 0, 0), 0.25)
         else
-            hum.CameraOffset = Vector3.new(0, 0, 0)
-        end
-        if not PlayerStates.SpinBot then
-            hum.AutoRotate = true
-        end
-        if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
-            UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+            if hum.CameraOffset.Magnitude > 0.02 then
+                hum.CameraOffset = hum.CameraOffset:Lerp(Vector3.new(0, 0, 0), 0.25)
+            else
+                hum.CameraOffset = Vector3.new(0, 0, 0)
+            end
+            if not PlayerStates.SpinBot then
+                hum.AutoRotate = true
+            end
+            if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+            end
         end
     end
 end)
 
-RunService.RenderStepped:Connect(function()
-    if CombatSettings.Aimbot then
-        local target = GetClosestTarget()
-        if target then
-            local targetCFrame = CFrame.new(Camera.CFrame.Position, target.Position)
-            Camera.CFrame = Camera.CFrame:Lerp(targetCFrame, CombatSettings.Smoothness)
-        end
-    end
-
+-- 3. HITBOX EXPANDER & NAME ESP
+RunService.Heartbeat:Connect(function()
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer and plr.Character then
-            local isAlly = (CombatSettings.TeamCheck and plr.Team == LocalPlayer.Team and plr.Team ~= nil)
+            local isAlly = (CombatSettings.TeamCheck and plr.Team ~= nil and plr.Team == LocalPlayer.Team)
             local hum = plr.Character:FindFirstChildOfClass("Humanoid")
             local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
             local head = plr.Character:FindFirstChild("Head")
@@ -1163,6 +1171,7 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
+-- 4. VELOCIDADE, FOV DINÂMICO, NOCLIP E SPINBOT
 RunService.Stepped:Connect(function()
     local char = LocalPlayer.Character
     if not char then return end
@@ -1285,6 +1294,9 @@ do
         end
     end)
 end
+-- ==========================================
+-- PARTE 15: ABAS FUN / FLY (ÚNICA) & ATMOSFERA
+-- ==========================================
 do
     local FunPage = CreateTab("FUN / FLY", 12)
     local Flying, OrbitTarget = false, false
@@ -1335,7 +1347,11 @@ do
             if dir.Magnitude > 0 then
                 local look = Camera.CFrame.LookVector
                 local right = Camera.CFrame.RightVector
-                bv.Velocity = (look * dir:Dot(Vector3.new(look.X, 0, look.Z).Unit) + right * dir:Dot(Vector3.new(right.X, 0, right.Z).Unit)) * FlySpeed
+                local flatLook = Vector3.new(look.X, 0, look.Z)
+                local flatRight = Vector3.new(right.X, 0, right.Z)
+                if flatLook.Magnitude > 0 and flatRight.Magnitude > 0 then
+                    bv.Velocity = (look * dir:Dot(flatLook.Unit) + right * dir:Dot(flatRight.Unit)) * FlySpeed
+                end
             else
                 bv.Velocity = Vector3.new(0, 0, 0)
             end
